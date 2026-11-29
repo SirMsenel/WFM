@@ -146,9 +146,14 @@ def submit(state,result,planning_languages=None):
     scoped=dict(state)
     if planning_languages is not None:scoped['planning_languages']=planning_languages
     languages={key for key,value in (scoped.get('planning_languages') or {}).items() if value}
-    if not languages:languages={p.get('language','tr') for p in result.get('staff',[])}
+    staff_languages={p.get('language') or 'tr' for p in result.get('staff',[])}
+    languages=(languages & staff_languages) if languages else staff_languages
+    if not languages:raise ValueError('Seçilen plan dilinde personel bulunamadı.')
     from ortak.yayin_servisi import publication_scope
     approval_result=publication_scope(result,scoped.get('planning_languages'))
+    from ortak.statu_kapasite_raporu import empty_foreign_slots
+    empty=empty_foreign_slots(approval_result)
+    if empty:raise ValueError(f"Yabancı dil planında ihtiyaç olan {len(empty)} dilimde hat boş. İlk dilim {empty[0]:%d.%m %H:%M}.")
     from ortak.statu_haklari import assert_complete
     assert_complete(state,approval_result)
     from ortak.donem_kilitleri import assert_can_plan
@@ -157,9 +162,6 @@ def submit(state,result,planning_languages=None):
     if planning_languages is None and state.get('planning_result_fingerprint')!=scoped_fingerprint:raise ValueError('Taslak değişti; yeniden kontrol edin.')
     from ortak.planlama_gorunumu import blocking_issues
     if blocking_issues(approval_result) and not state.get('planning_accept_hard'):raise ValueError('Kesin kural ihlalleri çözülmeli veya planlama onayıyla devam seçeneği işaretlenmeli.')
-    for existing in proposals(state):
-        old=existing['result'];new=result
-        if existing['status']=='Bekliyor' and old['period']['start']<=new['period']['end'] and new['period']['start']<=old['period']['end'] and approval_languages(existing) & languages:raise ValueError('Bu dönem ve dil için onay bekleyen plan var: '+existing['id']+'. Önce sonuçlandırın veya reddedin.')
     path=state['workspace_db_path'];init(path);coverage=approval_result['coverage'];coverage=coverage[coverage.get('Sayaca Dahil',True)] if 'Sayaca Dahil' in coverage else coverage
     total=float(coverage['İhtiyaç'].sum());gap=float(coverage['Eksik'].sum());rate=100*gap/total if total else 0.
     result={k:deepcopy(approval_result[k]) for k in ('plan','coverage','staff','period','issues','rules','breaks') if k in approval_result}
@@ -180,7 +182,12 @@ def submit(state,result,planning_languages=None):
         for row in db.execute("SELECT payload FROM plan_approvals WHERE status='Bekliyor'"):
             pending=loads(row[0]);old=pending['result'];new=item['result']
             if old['period']['start']<=new['period']['end'] and new['period']['start']<=old['period']['end']:
-                if approval_languages(pending) & languages:raise ValueError('Bu dönem ve dil için onay bekleyen plan var: '+pending['id']+'. Önce sonuçlandırın veya reddedin.')
+                if approval_languages(pending) & languages:
+                    if pending.get('fingerprint')==item['fingerprint'] and dumps(old['plan'])==dumps(new['plan']) and planning_languages is None and state.get('draft_submission_receipt')==pending['id']:
+                        return pending['id']
+                    from ortak.personel import LANG_LABELS
+                    label=', '.join(LANG_LABELS.get(lang,lang) for lang in sorted(approval_languages(pending) & languages))
+                    raise ValueError(f"{label} için onay bekleyen plan var: {pending['id']} ({old['period']['start']} – {old['period']['end']}).")
         # Persist proposal sources only after reserving its period, in the same transaction.
         for key in STATE_KEYS:
             if key not in state:continue

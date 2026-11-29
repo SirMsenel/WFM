@@ -29,7 +29,7 @@ def render():
     if rights is None:
         rights=entitlement_snapshot(s,result['plan'],result['staff']);st.caption('Bu eski onay kaydında tarihsel hak sürümü yok; hak özeti mevcut statü kurallarına göre hesaplanır.')
     st.markdown('### Yemek, Mola ve Açık Koçluk')
-    render_approval_capacity(rights,result.get('breaks',[]),[r for r in result.get('breaks',[]) if r['kind']=='Koçluk Alanı'],result['period']['start'],result['period']['end'],'approval_rights')
+    render_approval_capacity(rights,result.get('breaks',[]),[r for r in result.get('breaks',[]) if r['kind']=='Koçluk Alanı'],result['period']['start'],result['period']['end'],'approval_rights',result['plan'],result['coverage'])
     st.info('Son gerekli onay verildiğinde vardiyalar otomatik yayınlanır; Tüm Vardiyalar ve Takip ekranlarında görünür.')
     approvals=item['votes']+([item['manager']] if item.get('manager') else [])
     if approvals:

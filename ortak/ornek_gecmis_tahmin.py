@@ -35,25 +35,32 @@ def prepare_six_month_history(state):
     if not demo_enabled():return
     path=state['workspace_db_path']
     with connect(path) as db:
-        if not db.execute("SELECT 1 FROM metadata WHERE key='synthetic' AND value='true'").fetchone() or db.execute("SELECT 1 FROM metadata WHERE key='faz4_six_month_forecasts'").fetchone():return
+        if not db.execute("SELECT 1 FROM metadata WHERE key='synthetic' AND value='true'").fetchone():return
+        end=db.execute('SELECT MAX(tarih) FROM calls_daily').fetchone()[0]
+        mark=db.execute("SELECT value FROM metadata WHERE key='demo_forecast_through'").fetchone()
+        if not end or mark and mark[0]>=end:return
     raw=load_calls(True,path);daily=load_calls(False,path)
     if raw.empty:return
     raw['tarih']=pd.to_datetime(raw.tarih);daily['tarih']=pd.to_datetime(daily.tarih)
-    latest=raw.tarih.max().normalize();first=latest-pd.DateOffset(months=6);first-=pd.Timedelta(days=first.weekday())
+    latest=raw.tarih.max().normalize();first=pd.Timestamp(mark[0])+pd.Timedelta(days=1) if mark else pd.Timestamp('2026-01-01')
+    first-=pd.Timedelta(days=first.weekday())
     for week in pd.date_range(first,latest,freq='7D'):
         training=raw[(raw.tarih<week)&(raw.tarih>=week-pd.Timedelta(days=56))].copy()
-        if training.empty:continue
+
         training['Gün']=training.tarih.dt.weekday;training['Slot']=training.tarih.dt.hour*2+training.tarih.dt.minute//30+1
         profile=[];forecast=[]
-        for day in pd.date_range(week,min(week+pd.Timedelta(days=6),latest)):
+        for day in pd.date_range(max(week,pd.Timestamp('2026-01-01')),min(week+pd.Timedelta(days=6),latest)):
             hist=training[training['Gün']==day.weekday()];weights=hist.groupby('Slot').cagri_sayisi.mean().reindex(range(1,49),fill_value=0)
-            if weights.sum()<=0:continue
+            if weights.sum()<=0:
+                from ortak.sentetik_cagri import sample as baseline
+                _,prior=baseline(day-pd.Timedelta(days=7))
+                weights=pd.Series({r[1]:r[2] for r in prior})
             for slot,w in (weights/weights.sum()*100).items():profile.append({'Gün':DAY_NAMES[day.weekday()],'Slot':slot,'Oran(%)':float(w),'Tarih':day})
             totals=daily[(daily.tarih<week)&(daily.tarih>=week-pd.Timedelta(days=28))&(daily.tarih.dt.weekday==day.weekday())]
-            forecast.append({'tarih':day,'y_pred':float(totals.cagri_sayisi.mean()) if not totals.empty else float(hist.groupby(hist.tarih.dt.date).cagri_sayisi.sum().mean())})
+            forecast.append({'tarih':day,'y_pred':float(totals.cagri_sayisi.mean()) if not totals.empty else float(weights.sum())})
         if not forecast:continue
         meta={'model_name':'Sentetik geçmiş karşılaştırması · aynı gün ortalaması','synthetic':True,'retrospective':True,'training_cutoff':str(week.date()),'note':'Şimdi üretilen örnektir; geçmişte kaydedilmiş gerçek tahmin değildir.'}
         sample={**dict(state),'profile':{'username':'demo-generator'},'sp_forecast_meta':meta,'sp_active_ratio_profile_name':'Sentetik geçmiş dağılımı','sp_active_ratio_profile_meta':meta,'staffing_parameters':{'aht':300.,'target_sl':.8,'target_time':20.,'shrinkage':.3,'occ_target':.85}}
         frame=pd.DataFrame(forecast);ratios=pd.DataFrame(profile)
         capture_daily(sample,frame,meta);capture_forecast(sample,frame,ratios);capture_profile(sample,ratios,meta)
-    with connect(path) as db:db.execute("INSERT OR IGNORE INTO metadata VALUES('faz4_six_month_forecasts','1')")
+    with connect(path) as db:db.execute("INSERT OR REPLACE INTO metadata VALUES('demo_forecast_through',?)",(end,))

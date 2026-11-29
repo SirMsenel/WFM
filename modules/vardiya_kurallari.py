@@ -54,7 +54,6 @@ def render():
             capacity['foreign_max_overstaff']=number('Yabancı dil planında dilim başına izin verilen fazla personel',0,100,int(capacity.get('foreign_max_overstaff',0)),key='foreign_overstaff_limit')
             capacity['min_overtime_hours']=number('Yeni ek mesainin en kısa süresi (saat)',.5,10.,float(capacity.get('min_overtime_hours',4)),.5,help='Boş güne önerilecek yeni çalışma bloğu bundan kısa olamaz.')
         with y:
-            capacity['recommendation_overstaff_limit']=number('Açık kapatma önerisinde izin verilen fazla kişi',0,5,int(capacity.get('recommendation_overstaff_limit',5)),1,help='Öneri sistemi parçalı eksikleri birleştirirken bu sınıra kadar artıya geçebilir.')
             capacity['bridge_gap_slots']=number('Eksik blokları birleştirme toleransı (yarım saat)',0,6,int(capacity.get('bridge_gap_slots',1)),key='bridge_gap_slots',help='İki eksik blok arasında bu kadar dolu yarım saat varsa tek vardiya önerisi üretilebilir.')
         school=r.setdefault('school',{});school['holiday_priority']=st.checkbox('Bayram önceliği',school.get('holiday_priority',True));school['summer_months']=st.multiselect('Ders uygulanmayan yaz ayları',list(range(1,13)),default=school.get('summer_months',[6,7,8]))
     sync=st.checkbox('Seçili dönemin kesin gece kayıtlarını yeni saatlere uyarla',True,key='rules_sync_nights')

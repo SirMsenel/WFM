@@ -45,7 +45,7 @@ def _limit(value):
 
 
 def generate_plan(employees, demand, rules, group_order, start, end, fixed=(),
-                  history=(), unavailable=None, auto_fill=True, strict_capacity=True, hour_targets=(), languages=None, exclude_early_hours=False, reject_invalid_sources=(), auto_night=False,auto_excluded_ids=(),gap_overstaff_limit=None):
+                  history=(), unavailable=None, auto_fill=True, strict_capacity=True, hour_targets=(), languages=None, exclude_early_hours=False, reject_invalid_sources=(), auto_night=False,auto_excluded_ids=(),gap_overstaff_limit=None,prioritize_first_seat=False):
     """Return plan/coverage/issues. Never mutates caller-owned rows or tables.
 
     Fixed rows are ordered by source precedence. Conflicting rows are reported
@@ -85,6 +85,7 @@ def generate_plan(employees, demand, rules, group_order, start, end, fixed=(),
             or (required < 0).any()):
         raise ValueError("Slot 1–48 arası tamsayı, ihtiyaç sonlu ve negatif olmayan sayı olmalı.")
     required = np.ceil(required).astype(int)
+    ceiling=df["Kapasite tavanı"].to_numpy(float) if "Kapasite tavanı" in df else None
     df["Slot"] = slots.astype(int)
     slot_starts = [datetime.combine(d, time()) + timedelta(minutes=(int(s)-1)*30)
                    for d, s in zip(df["Tarih"], slots)]
@@ -440,6 +441,7 @@ def generate_plan(employees, demand, rules, group_order, start, end, fixed=(),
                             early_quota=group=='fulltime' and day.weekday()<5 and begin==420 and boost.get('weekday_0700_fulltime_extra_enabled')
                             caps=np.full(len(active_ix),allowance,dtype=int)
                             if early_quota:caps[np.asarray([pd.Timestamp(stamp[j]).hour==7 for j in active_ix])]=max(allowance,int(boost.get('weekday_0700_fulltime_extra_count',0)))
+                            if ceiling is not None and (covered[active_ix]+1>ceiling[active_ix]).any():continue
                             if strict_capacity and (len(active_ix)!=expected or (covered[active_ix]+1>required[active_ix]+caps).any()):
                                 continue
                             # Count all shift slots, including those outside the demand table.
@@ -449,7 +451,8 @@ def generate_plan(employees, demand, rules, group_order, start, end, fixed=(),
                                         and finish <= minutes(rule.get("daytime_window_end", "19:00"))))
                             early_needed=group=='fulltime' and day.weekday()<5 and begin==420 and boost.get('weekday_0700_fulltime_extra_enabled') and sum(r['date']==day.isoformat() and r.get('group')=='fulltime' and r.get('start')=='07:00' for r in plan)<int(boost.get('weekday_0700_fulltime_extra_count',0))
                             # Eşit kazanımlı Türkçe vardiyalarda günün iki ucunu sırayla kullan.
-                            score = (gain+len(stamp) if early_needed else gain, -excess, int(daytime), begin if prefer_late else -begin)
+                            first_seats=int(np.count_nonzero((covered[active_ix]==0)&(required[active_ix]>0))) if prioritize_first_seat else 0
+                            score = (first_seats,gain+len(stamp) if early_needed else gain, -excess, int(daytime), begin if prefer_late else -begin)
                             candidates.append((score, row, ix))
                     ranked=sorted(candidates,key=lambda item:item[0],reverse=True)
                 for score, template, ix in ranked:

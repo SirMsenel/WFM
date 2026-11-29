@@ -59,10 +59,10 @@ def render_group_priority():
     groups=list(rules)
     st.session_state.setdefault('plan_group_priority',groups)
     selected=[g for g in st.session_state.get('plan_group_priority',groups) if g in groups]
-    st.markdown('''<style>.st-key-placement-priority button{min-height:38px!important;border-radius:12px!important}.st-key-placement-priority [data-testid="stHorizontalBlock"]{gap:.45rem!important}</style>''',unsafe_allow_html=True)
+    st.markdown('''<style>.st-key-placement-priority button{height:40px!important;border-radius:12px!important}.st-key-placement-priority [data-testid="stHorizontalBlock"]{gap:.45rem!important}</style>''',unsafe_allow_html=True)
     with st.container(key='placement-priority'):
         title,content=st.columns([1.05,3.95],vertical_alignment='center',gap='small')
-        title.markdown('<div style="padding:9px 12px;border-radius:13px;background:linear-gradient(120deg,#e8f5f5,#f4eef9);border:1px solid #d7e7e8"><b style="font-size:13px;color:#315e68">Yerleştirme Önceliği</b><br><small style="color:#6a7f87">Kartlara sırayla dokun</small></div>',unsafe_allow_html=True)
+        title.markdown('<div style="height:40px;display:grid;align-items:center;padding:0 12px;border-radius:13px;background:linear-gradient(120deg,#e8f5f5,#f4eef9);border:1px solid #d7e7e8"><b style="font-size:13px;color:#315e68">Yerleştirme Önceliği</b></div>',unsafe_allow_html=True)
         ordered=selected+[g for g in groups if g not in selected]
         with content:
             for col,group in zip(st.columns(len(ordered),gap='small'),ordered):
@@ -95,6 +95,7 @@ def render():
     render_foreign_plan_status(state,context)
     from ortak.donem_kilitleri import render_guard
     if not render_guard(state):return
+    night_auto=st.toggle('Eksik gece personelini otomatik tamamla',value=state['shift_rules'].get('night',{}).get('auto_fill',True),key='tr_auto_night')
     exam=st.toggle('Sınav gününde saat bilgisi varsa diğer uygun saatlere vardiya yaz',value=state.get('planning_exam_hours',False),key='planning_exam_hours_toggle')
     state['planning_exam_hours']=exam;save_keys(state)
     state['planning_allow_hour_target_override']=st.checkbox('Dönem çalışma süresi hedefi aşılsa da uygun personeli yerleştirmeye devam et',value=state.get('planning_allow_hour_target_override',False),key='planning_hour_target_override')
@@ -112,9 +113,9 @@ def render():
                 result=generate_plan(staff,__import__('ortak.plan_ihtiyaci',fromlist=['demand']).demand(state),state['shift_rules'],state['plan_group_priority'],
                                      context['start'],context['end'],fixed=fixed,history=history,unavailable=unavailable,
                                      strict_capacity=True,hour_targets=() if state.get('planning_allow_hour_target_override') else state.get('group_hour_targets',[]),languages=state.get('planning_languages'),exclude_early_hours=state.get('planning_exclude_early_hours',False),
-                                     auto_night=state.get('shift_rules',{}).get('night',{}).get('auto_fill',True),
+                                     auto_night=night_auto,
                                      auto_excluded_ids={str(eid) for ids in ((state.get('foreign_language_reserved_ids') or state.get('foreign_language_transferred_ids') or {})).values() for eid in ids},
-                                     gap_overstaff_limit=state.get('shift_rules',{}).get('capacity',{}).get('recommendation_overstaff_limit',5))
+                                     gap_overstaff_limit=state.get('shift_rules',{}).get('capacity',{}).get('max_overstaff',2))
                 from ortak.statuler import meal_plan
                 # Yabancı dil vardiyaları burada yalnızca Türkçe ihtiyacından
                 # düşülecek yarım saatlik kapasitedir. Kendi yemek/molaları
@@ -168,6 +169,7 @@ def render():
     st.caption('Sistem önerileri, personel/saat değişiklikleri ve yayın onayı Taslak Aksiyonları ekranında birlikte yönetilir.')
     if st.button('Taslak Aksiyonlarına Geç',key='planning_open_draft_actions',type='primary',use_container_width=True):
         from ortak.gezinme import select_section
+        state['_draft_scroll_top']=True
         select_section(state,'nav_roster','Taslak Aksiyonları');st.rerun()
     receipt=state.get('last_publication')
     if receipt and receipt['start']==result['period']['start'] and receipt['end']==result['period']['end'] and not stale and receipt.get('fingerprint')==state.get('planning_result_fingerprint'):

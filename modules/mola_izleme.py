@@ -19,7 +19,7 @@ def render_today():
     st.markdown(f'<div style="padding:17px 20px;background:linear-gradient(120deg,#e0f4f4,#ede9fb);border-radius:18px;color:#295365"><b>{prefix}</b><span style="margin-left:12px;font-size:20px;font-weight:800">{day:%d.%m.%Y} · {DAY_NAMES[day.weekday()]}</span></div>',unsafe_allow_html=True)
     eid=str(person['employee_id']);rows=[r for r in history_rows(s,day,day) if str(r['employee_id'])==eid]
     render_calendar(rows,[person],day,day,height=150,key='personal_break_calendar')
-    reserved=[r for r in records(s) if str(r['employee_id'])==eid and pd.Timestamp(r['start']).date()==day and r['status']!='İptal']
+    reserved=[r for r in records(s,start=day,end=day) if str(r['employee_id'])==eid and pd.Timestamp(r['start']).date()==day and r['status']!='İptal']
     from ortak.kocluk_talepleri import eligible_slots,submit,requests as coaching_requests
     from modules.statu_degisimi import render_personal,render_requests
     left,right=st.columns(2,vertical_alignment='top')
@@ -69,7 +69,7 @@ def render_insights():
     today=active_today(s);dates=st.date_input('İncelenecek dönem',(today.replace(day=1),today),key='insights_dates')
     if len(dates)!=2:return
     eid=str(person['employee_id']);roster=[r for r in history_rows(s,*dates) if str(r['employee_id'])==eid];hours=personnel_hours(s,[person],*dates,published_only=True)
-    assigned=[r for r in records(s) if str(r['employee_id'])==eid and r.get('status')!='İptal' and str(dates[0])<=r['start'][:10]<=str(dates[1])]
+    assigned=[r for r in records(s,start=dates[0],end=dates[1]) if str(r['employee_id'])==eid and r.get('status')!='İptal' and str(dates[0])<=r['start'][:10]<=str(dates[1])]
     metric_cards([('Yayınlanmış çalışma',f'{hours["Toplam saat"].sum():.2f} sa'),('Çalışılan gün',len({r['date'] for r in roster if r.get('start')})),('OFF günü',sum(r['shift_code']=='OFF' for r in roster))])
     st.markdown('### Koçlukta Kullanılacak Personel Bilgileri')
     metric_cards([('Şikayet sayısı','Veri kaynağı bekleniyor'),('NPS / anket puanı','Veri kaynağı bekleniyor'),('Destek puanı','Veri kaynağı bekleniyor')])

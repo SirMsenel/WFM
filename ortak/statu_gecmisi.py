@@ -15,26 +15,56 @@ def seed_demo(state):
     from ortak.calisma_modu import demo_enabled
     if not demo_enabled():return
     path=state['workspace_db_path'];init(path)
+    from datetime import datetime,timedelta
     with connect(path) as db:
-        if not db.execute("SELECT 1 FROM metadata WHERE key='synthetic' AND value='true'").fetchone() or db.execute("SELECT 1 FROM metadata WHERE key='faz4_status_history'").fetchone():return
-        rows=db.execute('SELECT payload FROM roster_history').fetchall()
-    output=[]
-    for entry in rows:
-        row=loads(entry[0]);span=bounds(row)
-        if not span:continue
-        a,b=map(pd.Timestamp,span);hours=(b-a).total_seconds()/3600
-        weekend=a.weekday()>=5
-        intervals=[('Mola',a+pd.Timedelta(hours=1.5),10 if weekend else 15)]
-        if hours>=4:intervals += [('Yemek',a+pd.Timedelta(hours=hours/2),20 if weekend else 30)]
-        if hours>=4 and not weekend:intervals += [('Mola',b-pd.Timedelta(hours=1.5),15)]
-        if a.day in {3,10,17,24} and hours>=5:intervals += [('Koçluk',a+pd.Timedelta(hours=2.25),15)]
-        for n,(kind,start,minutes) in enumerate(intervals):
-            end=start+pd.Timedelta(minutes=minutes)
-            if start<a or end>b:continue
-            ident='DEMO-'+hashlib.sha256(f"{row['employee_id']}|{row['date']}|{n}".encode()).hexdigest()[:24];output.append((ident,str(row['employee_id']),str(start),str(end),kind,'synthetic'))
+        if not db.execute("SELECT 1 FROM metadata WHERE key='synthetic' AND value='true'").fetchone():return
+        end=db.execute("SELECT value FROM metadata WHERE key='history_end'").fetchone()
+        if not end:return
+        end=end[0]
+        db.execute('CREATE TABLE IF NOT EXISTS demo_status_plans(id TEXT PRIMARY KEY,employee_id TEXT,date TEXT,start TEXT,end TEXT,kind TEXT)')
+        db.execute('CREATE INDEX IF NOT EXISTS demo_status_plans_date ON demo_status_plans(date)')
+        mark=db.execute("SELECT value FROM metadata WHERE key='demo_status_through'").fetchone()
+        if mark and mark[0]==end:return
+        if not mark:
+            db.execute("DELETE FROM status_actuals WHERE source='synthetic'")
+            db.execute("DELETE FROM demo_status_plans")
+        if mark and mark[0]>end:
+            db.execute("DELETE FROM status_actuals WHERE source='synthetic' AND substr(start,1,10)>?",(end,))
+            db.execute('DELETE FROM demo_status_plans WHERE date>?',(end,))
+        since=mark[0] if mark else '2025-12-31'
+        actual=[];planned=[]
+        def flush():
+            db.executemany('INSERT OR IGNORE INTO status_actuals VALUES(?,?,?,?,?,?)',actual)
+            db.executemany('INSERT OR IGNORE INTO demo_status_plans VALUES(?,?,?,?,?,?)',planned)
+            actual.clear();planned.clear()
+        for entry in db.execute('SELECT payload FROM roster_history WHERE date>? AND date<=?',(since,end)):
+            row=loads(entry[0]);span=bounds(row)
+            if not span:continue
+            a,b=span;eid=str(row['employee_id']);weekend=a.weekday()>=5
+            intervals=[('Mola',a+timedelta(minutes=90),10 if weekend else 15)]
+            if b-a>=timedelta(hours=4):
+                intervals.append(('Yemek',a+(b-a)/2,20 if weekend else 30))
+                if not weekend:intervals.append(('Mola',b-timedelta(minutes=90),15))
+            if (a.toordinal()+sum(map(ord,eid)))%14==0 and b-a>=timedelta(hours=5):
+                intervals.append(('Koçluk',a+timedelta(minutes=135),15))
+            for i,(kind,left,minutes) in enumerate(intervals):
+                right=left+timedelta(minutes=minutes)
+                if left<a or right>b:continue
+                ident=f"DEMO-ST-{eid}-{row['date']}-{i}"
+                planned.append((ident,eid,row['date'],str(left),str(right),kind))
+                delay=timedelta(minutes=5 if (a.day+i)%5==0 and right+timedelta(minutes=5)<=b else 0)
+                actual.append((ident,eid,str(left+delay),str(right+delay),kind,'synthetic'))
+            if len(actual)>=2000:flush()
+        flush()
+        db.execute("INSERT OR REPLACE INTO metadata VALUES('demo_status_through',?)",(end,))
+
+
+def historical_plans(state,start,end):
+    path=state.get('workspace_db_path')
+    if not path:return []
     with connect(path) as db:
-        db.execute("DELETE FROM status_actuals WHERE source='synthetic'")
-        db.executemany('INSERT OR IGNORE INTO status_actuals VALUES(?,?,?,?,?,?)',output); db.execute("INSERT OR REPLACE INTO metadata VALUES('faz4_status_history','1')")
+        if not db.execute("SELECT 1 FROM sqlite_master WHERE name='demo_status_plans'").fetchone():return []
+        return [dict(r,status='Planlı',source='synthetic') for r in db.execute('SELECT * FROM demo_status_plans WHERE date BETWEEN ? AND ?',(str(start)[:10],str(end)[:10]))]
 
 
 def actuals(state,start,end,ids=None):

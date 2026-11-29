@@ -45,7 +45,7 @@ def render():
     from ortak.personel_deposu import list_people
     source_people=list_people(s,True) if mode=='Geçmiş' else get_people(s)
     people=visible_people(s['profile'],source_people);ids={str(p['employee_id']) for p in people};source=st.segmented_control('Kaynak',['Planlanan','Gerçekleşen'],default='Planlanan',key='status_analysis_source') or 'Planlanan'
-    if source=='Planlanan':items=[r for r in records(s) if str(r['employee_id']) in ids and r['start'][:10]<=str(dates[1]) and r['end'][:10]>=str(dates[0])]
+    if source=='Planlanan':items=[r for r in records(s,start=dates[0],end=dates[1]) if str(r['employee_id']) in ids and r['start'][:10]<=str(dates[1]) and r['end'][:10]>=str(dates[0])]
     else:
         frame=actuals(s,*dates,ids);items=frame.to_dict('records')
         if not frame.empty and (frame.source=='synthetic').any():st.info('Bu gerçekleşme verileri sentetik örnektir; kurum statü servisi henüz bağlı değildir.')
@@ -57,7 +57,7 @@ def render():
         items=associate_items(items,roster)
         rights,approximate=published_entitlements(s,roster,people);openings=capacity_openings(s,*dates,ids)
         if approximate:st.caption('Bazı eski/örnek yayınlarda tarihsel hak sürümü yok; bu kayıtların hakları mevcut kurallarla yaklaşık hesaplanır.')
-        reference=[r for r in records(s) if str(r['employee_id']) in ids] if source=='Gerçekleşen' else None
+        reference=[r for r in records(s,start=dates[0],end=dates[1]) if str(r['employee_id']) in ids] if source=='Gerçekleşen' else None
         render_capacity_report(s,rights,items,openings,*dates,'status_capacity',actual=source=='Gerçekleşen',reference_items=reference)
     if not items:st.info('Seçilen kapsamda statü kaydı yok.');return
     with st.expander('Süre ve günlük eğilim detayları'):

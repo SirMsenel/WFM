@@ -94,7 +94,7 @@ def _publish(state,result,stale):
         try:
             if approvals:
                 from ortak.yayin_onaylari import submit
-                ident=submit(state,result);st.success('Taslak onaya gönderildi: '+ident)
+                ident=submit(state,result);state['draft_submission_receipt']=ident;st.success('Türkçe taslak onay sırasında · '+ident)
             else:
                 from ortak.yayin_servisi import publish_plan
                 publish_plan(state,result);st.success('Plan yayınlandı ve kayıt merkezine işlendi.')
@@ -102,7 +102,19 @@ def _publish(state,result,stale):
 
 
 def render():
-    state=st.session_state;st.subheader('Taslak Aksiyonları ve Yayına Hazırlık')
+    state=st.session_state
+    if state.pop('_draft_scroll_top',False):
+        from inspect import signature
+        script = """<script>
+        const main = window.parent.document.querySelector('[data-testid="stMain"],section.main');
+        if (main) requestAnimationFrame(() => main.scrollTo({top: 0, behavior: 'instant'}));
+        </script>"""
+        if 'unsafe_allow_javascript' in signature(st.html).parameters:
+            st.html(script, unsafe_allow_javascript=True)
+        else:
+            from streamlit.components.v1 import html
+            html(script, height=0)
+    st.subheader('Taslak Aksiyonları ve Yayına Hazırlık')
     if (state.get('profile') or {}).get('position') not in {'wfm','manager','assistant_manager','moderator','planning_manager'}:
         st.info('Bu alan planlama ve yönetim rolleri içindir.');return
     if not period_banner(state):return

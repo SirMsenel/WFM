@@ -81,6 +81,8 @@ def _build(state,lang,demand,edited_rows=None):
     # Bağımsız dil planı ana taslaktaki otomatik/elle vardiyalardan etkilenmez.
     # İzin, gece, talep ve okul kayıtları kendi kaynaklarından yine korunur.
     check['draft_shift_plan']=[]
+    options=state.get('foreign_planning_options',{}).get(lang,{})
+    check['planning_exam_hours']=options.get('exam_hours',False)
     from ortak.donem_kilitleri import assert_can_plan
     assert_can_plan(check)
     staff,fixed,history,unavailable,issues=collect_inputs(check)
@@ -111,17 +113,39 @@ def _build(state,lang,demand,edited_rows=None):
                 fixed.append(row)
         orders=[base_order]
     result=None;best_score=None
-    for candidate_order in orders:
-        candidate=generate_plan(staff,demand,scoped_rules,list(candidate_order),ctx['start'],ctx['end'],fixed=fixed,history=history,unavailable=unavailable,auto_fill=edited_rows is None,strict_capacity=True,hour_targets=state.get('group_hour_targets',[]),languages=check['planning_languages'],exclude_early_hours=state.get('planning_exclude_early_hours',False),auto_night=False)
+    trials=[(order,False) for order in orders]
+    if edited_rows is None:trials.extend((order,True) for order in orders)
+    for candidate_order,prioritize_first in trials:
+        if prioritize_first and best_score[0]==0:break
+        candidate=generate_plan(staff,demand,scoped_rules,list(candidate_order),ctx['start'],ctx['end'],fixed=fixed,history=history,unavailable=unavailable,auto_fill=edited_rows is None,strict_capacity=True,hour_targets=state.get('group_hour_targets',[]),languages=check['planning_languages'],exclude_early_hours=options.get('exclude_early',False),auto_night=options.get('auto_night',False),prioritize_first_seat=prioritize_first)
         counted=candidate['coverage'][candidate['coverage']['Sayaca Dahil']] if 'Sayaca Dahil' in candidate['coverage'] else candidate['coverage']
         hard=sum(row.get('severity')!='warning' for row in candidate.get('issues',[]))
-        score=(float(counted['Eksik'].sum()),int((counted['Eksik']>0).sum()),hard,float(counted['Fazla'].sum()))
+        score=(int(((counted['İhtiyaç']>0)&(counted['Atanan']==0)).sum()),float(counted['Eksik'].sum()),int((counted['Eksik']>0).sum()),hard,float(counted['Fazla'].sum()))
         if best_score is None or score<best_score:result,best_score=candidate,score
         if score[:2]==(0.,0):break
     from ortak.statuler import meal_plan
-    status_state=dict(state);status_state['slot_shrinkage']=[];status_state['staffing_parameters']={'shrinkage':0};status_state['sp_staffing_result_df']=demand
+    status_state=dict(state,_foreign_line_floor=True);status_state['slot_shrinkage']=[];status_state['staffing_parameters']={'shrinkage':0};status_state['sp_staffing_result_df']=demand
     status_state['status_rules']=deepcopy(state.get('status_rules') or {});status_state['status_rules']['shrinkage_included']=False
     statuses,coverage,status_issues=meal_plan(status_state,result['plan'],result['coverage'],staff)
+    if edited_rows is None and capacity['max_overstaff']>0 and any(i.get('severity')=='error' for i in status_issues):
+        # Sabit ve mevcut vardiyaları koruyarak tek kişilik dilimlere yedek ara.
+        gross=result['coverage']
+        relief=gross.copy()
+        solo=(gross['İhtiyaç']==1)&(gross['Atanan']==1)&gross['Sayaca Dahil']
+        if solo.any():
+            relief['Planlanan Agent']=gross['İhtiyaç']+solo.astype(int)
+            relief['Kapasite tavanı']=gross['İhtiyaç']+capacity['max_overstaff']
+            locked=[r for r in result['plan'] if r.get('source')!='auto' or r.get('shift_code')!='OFF']
+            outside=[r for r in fixed if str(r['date'])<str(ctx['start']) or str(r['date'])>str(ctx['end'])]
+            candidate=generate_plan(staff,relief,scoped_rules,list(base_order),ctx['start'],ctx['end'],fixed=outside+locked,history=history,unavailable=unavailable,hour_targets=state.get('group_hour_targets',[]),languages=check['planning_languages'],exclude_early_hours=options.get('exclude_early',False))
+            candidate['coverage']['İhtiyaç']=gross['İhtiyaç']
+            candidate['coverage']['Planlanan Agent']=gross['İhtiyaç']
+            entries,frame,problems=meal_plan(status_state,candidate['plan'],candidate['coverage'],staff)
+            from ortak.statu_haklari import balance
+            def missing(plan,entries):
+                return sum(r['Eksik (dk)'] for r in balance(status_state,plan,staff,entries))
+            if missing(candidate['plan'],entries)<missing(result['plan'],statuses):
+                result,statuses,coverage,status_issues=candidate,entries,frame,problems
     # Yabancı dilde yemek/mola hakları planlanır ancak bu statüler için
     # shrinkage hesabı yapılmaz; eksik/fazla vardiyaya yazılan kişiyle ölçülür.
     assigned=pd.to_numeric(coverage.get('Brüt Atanan',coverage['Atanan']),errors='coerce').fillna(0)
@@ -130,7 +154,7 @@ def _build(state,lang,demand,edited_rows=None):
     coverage['Eksik']=coverage['Ham Eksik'];coverage['Fazla']=(assigned-need).clip(lower=0)
     if 'Sayaca Dahil' in coverage:coverage.loc[~coverage['Sayaca Dahil'],['Eksik','Fazla']]=0
     coverage=coverage.drop(columns=['Mola kaybı','Shrinkage statü bütçesi','Operasyon rezervi'],errors='ignore')
-    result['breaks']=statuses;result['coverage']=coverage
+    result['foreign_options']=dict(options);result['breaks']=statuses;result['coverage']=coverage
     result['issues']=issues+result['issues']+status_issues;result['staff']=staff;result['period']={'start':str(ctx['start']),'end':str(ctx['end'])}
     return result
 
@@ -159,6 +183,13 @@ def render():
     from ortak.personel import planner_people
     planner_people(s)
     if not render_guard(s,{'tr':False,'en':lang=='en','ar':lang=='ar'},requests_only=True):return
+    stored=s.get('foreign_planning_options',{});previous=stored.get(lang,{})
+    columns=st.columns(3)
+    options={field:col.toggle(label,value=previous.get(field,False),key=f'foreign_{lang}_{field}')
+             for col,(field,label) in zip(columns,[('exclude_early','03:00–08:00 aralığını ihtiyaç sayacından çıkar'),('exam_hours','Sınav saatleri dışında vardiya yazılabilsin'),('auto_night','Eksik gece personelini otomatik tamamla')])}
+    if previous!=options:
+        s['foreign_planning_options']={**stored,lang:options}
+        save_keys(s,('foreign_planning_options',))
     source=s.get('sp_staffing_result_df')
     if source is None:st.info('Önce Personel Hesap ekranında ihtiyaç hesaplayın.');return
     saved=s.setdefault('language_demands',{}).get(lang);base=_foreign_demand(source if saved is None else saved)
@@ -190,6 +221,8 @@ def render():
         except (ValueError,TypeError,KeyError) as exc:st.error('Dil planı oluşturulamadı: '+str(exc))
     result=(s.get('foreign_language_plans') or {}).get(lang)
     if not result:return
+    if any(result.get('foreign_options',{}).get(k,False)!=v for k,v in options.items()):
+        st.warning('Bu dilin seçenekleri değişti. Güncel taslak için Otomatik Vardiya Yaz düğmesine basın.');return
     if result.get('period') != {'start':str(ctx['start']),'end':str(ctx['end'])}:
         st.info('Seçili dönem için bu dilin vardiya taslağını oluşturun.')
         return
@@ -198,6 +231,9 @@ def render():
     hard=blocking_issues(result)
     if result.get('issues'):
         with st.expander('Kural kontrolleri',expanded=bool(hard)):render_issues(result)
+    from ortak.statu_kapasite_raporu import empty_foreign_slots
+    empty=empty_foreign_slots(result)
+    if empty:st.warning('İhtiyaç olduğu halde hattın boş kaldığı dilimler: '+', '.join(t.strftime('%d.%m %H:%M') for t in empty))
     accepted=True
     soft_required = any(issue.get('severity')=='warning' and issue.get('override_required',True) for issue in result.get('issues',[]))
     soft_accepted = not soft_required or st.checkbox('Esnek kural uyarılarını inceledim ve onaylıyorum',key='foreign_accept_soft_'+lang)
@@ -217,7 +253,7 @@ def render():
     st.caption('Bu seçenek planı ana Türkçe motoruna yeniden hesaplatmadan yalnızca seçili dil için onaylar/yayınlar.')
     approvals=s.get('shift_rules',{}).get('publication_approvals',{}).get('enabled')
     label='Dil Planını Yayın Onayına Gönder' if approvals else 'Dil Planını Doğrudan Yayınla'
-    if st.button(label,key='foreign_publish_'+lang,type='primary',use_container_width=True,disabled=not (accepted and soft_accepted)):
+    if st.button(label,key='foreign_publish_'+lang,type='primary',use_container_width=True,disabled=bool(empty) or not (accepted and soft_accepted)):
         scope={'tr':False,'en':lang=='en','ar':lang=='ar'}
         try:
             if approvals:

@@ -13,13 +13,16 @@ def init(path):
     with connect(path) as db:db.execute('CREATE TABLE IF NOT EXISTS break_requests(id TEXT PRIMARY KEY,employee_id TEXT NOT NULL,status TEXT NOT NULL,payload TEXT NOT NULL)');db.execute('CREATE TABLE IF NOT EXISTS planned_breaks(id TEXT PRIMARY KEY,publication_id TEXT,payload TEXT)')
 
 
-def records(state,db=None):
+def records(state,db=None,*,start=None,end=None):
     path=state.get('workspace_db_path')
     if not path:return []
     init(path) if db is None else None
     def read(c):
         planned=[dict(loads(r[0]),id=r[1],status=loads(r[0]).get('status','Planlı')) for r in c.execute('SELECT payload,id FROM planned_breaks')]
         requested=[dict(loads(r['payload']),id=r['id'],status=r['status']) for r in c.execute('SELECT * FROM break_requests')]
+        if start is not None and end is not None:
+            from ortak.statu_gecmisi import historical_plans
+            planned.extend(historical_plans(state,start,end))
         return planned+requested
     if db is not None:return read(db)
     with connect(path) as db:return read(db)

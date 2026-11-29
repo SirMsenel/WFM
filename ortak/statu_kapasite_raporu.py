@@ -157,11 +157,13 @@ def render_capacity_report(state,rights,items,openings,start,end,key,actual=Fals
     st.dataframe(styled,use_container_width=True,height=420)
 
 
-def render_approval_capacity(rights,items,openings,start,end,key):
+def render_approval_capacity(rights,items,openings,start,end,key,plan=(),coverage=None):
     """Yayın kararı için yalnızca üç kritik kapasiteyi gösterir."""
     import streamlit as st
-    report=fulfillment(rights,items,start,end)
-    valid=[r for r in openings if pd.Timestamp(r['end'])-pd.Timestamp(r['start'])==pd.Timedelta(minutes=15) and str(start)<=r['start'][:10]<=str(end)]
+    days=list(pd.date_range(start,end));day=st.selectbox('Dağılım günü',days,format_func=lambda t:t.strftime('%d.%m.%Y'),key=key+'_day')
+    selected=str(day.date())
+    report=fulfillment(rights,items,selected,selected)
+    valid=[r for r in openings if pd.Timestamp(r['start']).date()==day.date() and pd.Timestamp(r['end'])-pd.Timestamp(r['start'])==pd.Timedelta(minutes=15)]
     open_count=sum(int(r.get('remaining_capacity',r.get('capacity',1))) for r in valid)
     cards=[('Yemek',report['Yemek']['complete_people'],report['Yemek']['required_people'],report['Yemek']['missing_minutes'],'#258f94'),
            ('Mola',report['Mola']['complete_people'],report['Mola']['required_people'],report['Mola']['missing_minutes'],'#7c69b0')]
@@ -170,7 +172,6 @@ def render_approval_capacity(rights,items,openings,start,end,key):
         rate=100*done/total if total else 100
         col.markdown(f'<div style="padding:17px;border-radius:16px;border:1px solid {color}3d;border-top:4px solid {color};background:{color}0d;min-height:145px"><b style="color:{color}">{label.upper()}</b><div style="font-size:27px;font-weight:800;margin:10px 0">{done} / {total}</div><div style="height:7px;background:{color}22;border-radius:7px"><div style="height:7px;width:{min(100,rate):.1f}%;background:{color};border-radius:7px"></div></div><small style="display:block;margin-top:9px">Tamamlanma %{rate:.1f} · Eksik {missing:.0f} dk</small></div>',unsafe_allow_html=True)
     cols[2].markdown(f'<div style="padding:17px;border-radius:16px;border:1px solid #3a8d6040;border-top:4px solid #3a8d60;background:#3a8d600d;min-height:145px"><b style="color:#3a8d60">AÇIK KOÇLUK</b><div style="font-size:27px;font-weight:800;margin:10px 0">{open_count} adet</div><div style="font-size:13px;color:#506d5b">15 dakikalık atanabilir alan</div><small>{open_count*15} dakika açık kapasite</small></div>',unsafe_allow_html=True)
-    days=list(pd.date_range(start,end));day=st.selectbox('Dağılım günü',days,format_func=lambda t:t.strftime('%d.%m.%Y'),key=key+'_day') if len(days)>1 else pd.Timestamp(start)
     table=slot_capacity(items,openings,day)[['Yemek kullanan kişi','Mola kullanan kişi','Açık koçluk kontenjanı']]
     try:
         import plotly.express as px
@@ -181,6 +182,59 @@ def render_approval_capacity(rights,items,openings,start,end,key):
         st.plotly_chart(fig,use_container_width=True,key=key+'_status_lines')
     except Exception:
         st.line_chart(table,color=['#258f94','#7c69b0','#3a8d60'])
+    staffing=line_staff(plan,items,day)
+    if coverage is not None and 'Aktarılan kişi' in coverage:
+        local=coverage[pd.to_datetime(coverage.Tarih).dt.normalize()==day].set_index('Slot')
+        transferred=local['Aktarılan kişi'].reindex(range(1,49),fill_value=0).to_numpy()
+        staffing=staffing.add(transferred,axis=0)
+    table=staffing.join(table)
     table.index=[f'{t:%H:%M}–{t+pd.Timedelta(minutes=30):%H:%M}' for t in table.index];table.index.name='Saat aralığı'
     styled=table.style.format('{:.0f}').background_gradient(subset=['Yemek kullanan kişi'],cmap='BuGn').background_gradient(subset=['Mola kullanan kişi'],cmap='Purples').background_gradient(subset=['Açık koçluk kontenjanı'],cmap='Greens')
     st.dataframe(styled,use_container_width=True,height=430)
+
+
+def line_staff(rows,items,day):
+    """Her yarım saatte vardiyadaki kişi sayısı ve hatta kalan en az kişi."""
+    from collections import defaultdict
+    day=pd.Timestamp(day).normalize()
+    end=day+pd.Timedelta(days=1)
+    events=defaultdict(list)
+    def add(eid,span,kind):
+        a,b=max(day,pd.Timestamp(span[0])),min(end,pd.Timestamp(span[1]))
+        if a<b:
+            events[a].append((eid,kind,1));events[b].append((eid,kind,-1))
+    for row in rows:
+        span=bounds(row)
+        if span:add(str(row['employee_id']),span,0)
+    for item in items:
+        if item.get('kind') in {'Mola','Yemek','Koçluk','Cuma'} and item.get('status')!='İptal':
+            add(str(item['employee_id']),(item['start'],item['end']),1)
+    ticks=pd.date_range(day,periods=48,freq='30min')
+    on={};busy={};peak=[0]*48;floor=[None]*48
+    for stamp in sorted(set(ticks)|set(events)):
+        if stamp>=end:break
+        for eid,kind,change in events[stamp]:
+            counts=busy if kind else on
+            counts[eid]=counts.get(eid,0)+change
+            if counts[eid]==0:del counts[eid]
+        slot=int((stamp-day).total_seconds()//1800)
+        n=len(on.keys()-busy.keys())
+        peak[slot]=max(peak[slot],len(on))
+        floor[slot]=n if floor[slot] is None else min(floor[slot],n)
+    return pd.DataFrame({'Vardiyadaki kişi':peak,'Hatta kalan en az kişi':floor},index=ticks)
+
+
+def empty_foreign_slots(result):
+    staff=result.get('staff',[])
+    if not staff or any((p.get('language') or 'tr') not in {'en','ar'} for p in staff):return []
+    frame=result.get('coverage',pd.DataFrame())
+    if frame.empty:return []
+    required=frame.loc[frame['İhtiyaç']>0]
+    if 'Sayaca Dahil' in required:required=required[required['Sayaca Dahil']]
+    empty=[]
+    for day,part in required.groupby(pd.to_datetime(required.Tarih).dt.normalize()):
+        counts=line_staff(result['plan'],result.get('breaks',[]),day)
+        for slot in part.Slot:
+            stamp=day+pd.Timedelta(minutes=(int(slot)-1)*30)
+            if counts.at[stamp,'Hatta kalan en az kişi']==0:empty.append(stamp)
+    return empty

@@ -59,6 +59,8 @@ def plan(state,rows,coverage,people,used=None):
     net_need=need*(1-rates);explicit_net='Net Agent' in out
     if included and explicit_net:
         measured=pd.to_numeric(out['Net Agent'],errors='coerce').to_numpy(float);net_need=np.maximum(net_need,np.where(np.isfinite(measured),measured,net_need))
+    foreign_floor=bool(state.get('_foreign_line_floor'))
+    if foreign_floor:net_need=(need>0).astype(float)
     coached=dict(coaching_used(state) if used is None else used);by_person={};hour_use={}
     for item in state.get('_status_fixed_baseline',[]):
         a,b=pd.Timestamp(item['start']),pd.Timestamp(item['end']);overlap=np.maximum(0,(np.minimum(np.datetime64(b),stamps+np.timedelta64(30,'m'))-np.maximum(np.datetime64(a),stamps))/np.timedelta64(30,'m'));loss[:]+=overlap;by_person.setdefault(str(item['employee_id']),[]).append(item)
@@ -87,7 +89,7 @@ def plan(state,rows,coverage,people,used=None):
         indices=np.flatnonzero((slot_minutes+30>minute(a))&(slot_minutes<minute(b)))
         overlap=np.maximum(0,np.minimum(ends[:,None],slot_minutes[indices]+30)-np.maximum(starts[:,None],slot_minutes[indices]))/30
         valid &= overlap.sum(axis=1)+1e-8>=duration/30
-        if explicit_net and protect_net:
+        if foreign_floor or explicit_net and protect_net:
             blocked=np.r_[0,np.cumsum(room<1)]
             first=np.clip(np.floor(starts).astype(int),0,len(room))
             last=np.clip(np.ceil(ends).astype(int),0,len(room))

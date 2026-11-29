@@ -11,7 +11,7 @@ def suggestions(state,day,start_slot,end_slot,source_mode='Her ikisi',allowed_gr
     assert_can_plan(state);current=preview_plan(state,True)
     staff,fixed,history,unavailable,_=collect_inputs(state)
     existing={(str(r['employee_id']),str(r['date'])):r for r in current['source_rows'] if not(r.get('source')=='auto' and r.get('shift_code')=='OFF')}
-    capacity=state.get('shift_rules',{}).get('capacity',{});allow=max(int(capacity.get('max_overstaff',0)),int(capacity.get('recommendation_overstaff_limit',5)));minimum=float(capacity.get('min_overtime_hours',.5));a=(int(start_slot)-1)*30;b=int(end_slot)*30;accepted=[];rejected=[]
+    capacity=state.get('shift_rules',{}).get('capacity',{});allow=int(capacity.get('max_overstaff',2));minimum=float(capacity.get('min_overtime_hours',.5));a=(int(start_slot)-1)*30;b=int(end_slot)*30;accepted=[];rejected=[]
     target_day = pd.Timestamp(day).normalize()
     daily = current['coverage'][pd.to_datetime(current['coverage']['Tarih']).dt.normalize()==target_day]
     slot_minutes = (daily.Slot.to_numpy()-1)*30
@@ -65,7 +65,7 @@ def render_actions(state,result,key):
     draft=key=='draft_action_gaps'
     cards=None if draft else st.container()
     with st.expander('Uygun personel bul · Gün ve saat seçimi',expanded=True):
-        limit=int(state.get('shift_rules',{}).get('capacity',{}).get('recommendation_overstaff_limit',5))
+        limit=int(state.get('shift_rules',{}).get('capacity',{}).get('max_overstaff',2))
         if not draft:st.caption(f'Öneri, eksik bloğu kapatırken dilim başına en fazla +{limit} fazla personele geçebilir. Boş gün ve mevcut vardiya seçenekleri; okul, 11 saat dinlenme, 6 gün üst üste çalışma ve dönem saat sınırlarını korur.')
         day_order=missing.groupby(missing.Tarih.astype(str)).Eksik.sum().sort_values(ascending=False).index.tolist()
         day=st.selectbox('Aksiyon günü',day_order,key=key+'_action_day')

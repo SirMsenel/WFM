@@ -137,7 +137,9 @@ _interval_result({"coverage":coverage},"en")
         result=_build(state,'en',need)
         self.assertEqual(result['coverage']['Eksik'].sum(),0);self.assertEqual(result['coverage']['Fazla'].sum(),0)
         self.assertNotIn('Shrinkage (%)',result['coverage']);self.assertNotIn('Net Agent',result['coverage']);self.assertNotIn('AHT (sn)',result['coverage'])
-        self.assertTrue(any(item['kind']=='Yemek' for item in result['breaks']));self.assertTrue(any(item['kind']=='Mola' for item in result['breaks']))
+        # Tek temsilciyle hattı boşaltmadan yemek/mola sağlanamaz.
+        self.assertFalse(any(item['kind'] in {'Yemek','Mola'} for item in result['breaks']))
+        self.assertTrue(any(issue.get('severity')=='error' for issue in result['issues']))
 
     def test_foreign_plan_reorders_groups_to_close_early_gap_and_ignores_main_draft(self):
         from ortak.varsayilan_kurallar import default_shift_rules
@@ -304,6 +306,8 @@ class CurrentRosterRegressionTests(unittest.TestCase):
             state=Round2LogicTests().state();cfg=defaults();cfg.update(enabled=True,automatic=True,shrinkage_included=True,coaching_by_leader=False)
             for rule in cfg['groups'].values():rule['coaching_monthly_minutes']=0
             state.update(workspace_db_path=str(Path(folder)/'w.db'),profile={'position':'wfm','username':'planner1'},plan_ctx_confirmed=True,plan_group_priority=list(state['shift_rules']['work_type']),status_rules=cfg,group_hour_targets=[],fixed_shift_records=[],shift_overrides=[],trk_requests=[],plan_overrides=[],acad_schedules={},acad_exam_calendar={})
+            state['employees_cache'].append(dict(emp('4'),language='en'))
+            state['shift_rules'].setdefault('capacity',{})['foreign_max_overstaff']=1
             init_db(state['workspace_db_path']);save_keys(state)
             result=_build(state,'en',state['sp_staffing_result_df']);ident=submit(state,result,{'tr':False,'en':True,'ar':False})
             item=next(record for record in proposals(state) if record['id']==ident)

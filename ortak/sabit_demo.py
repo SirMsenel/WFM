@@ -21,6 +21,7 @@ def directory(state=None):
             if not db.execute("SELECT 1 FROM demo_migrations WHERE version='phase9_languages'").fetchone():
                 _balance_demo_languages(db)
                 db.execute("INSERT INTO demo_migrations VALUES('phase9_languages')")
+            _set_roster_mix(db)
             return
         from passlib.context import CryptContext
         hashed=CryptContext(schemes=['pbkdf2_sha256']).hash('1234');rng=random.Random(20261109)
@@ -42,6 +43,7 @@ def directory(state=None):
         _balance_demo_languages(db)
         db.execute("INSERT INTO demo_migrations VALUES('phase8')")
         db.execute("INSERT INTO demo_migrations VALUES('phase9_languages')")
+        _set_roster_mix(db)
 
 
 def _balance_demo_languages(db):
@@ -50,6 +52,59 @@ def _balance_demo_languages(db):
     db.execute("UPDATE employees SET language='tr' WHERE position='agent'")
     db.executemany("UPDATE employees SET language='en' WHERE employee_id=?",[(eid,) for eid in active[:15]])
     db.executemany("UPDATE employees SET language='ar' WHERE employee_id=?",[(eid,) for eid in active[15:30]])
+
+
+def _set_roster_mix(db):
+    if db.execute("SELECT 1 FROM demo_migrations WHERE version='roster_mix_nov29'").fetchone():return
+    people=list(db.execute("SELECT e.employee_id,u.username,e.location FROM employees e JOIN users u USING(employee_id) WHERE e.position='agent' AND u.is_active=1 AND (e.employee_id<=201 OR u.username GLOB 'dis_kaynak_ornek_[0-9][0-9]') ORDER BY e.employee_id"))
+    # The shipped directory has 185 agents plus the generated outsource hires.
+    # Retire surplus generated demo accounts while preserving their history.
+    extra=max(0,len(people)-230)
+    retired=[eid for eid,user,_ in reversed(people) if user.startswith('dis_kaynak_ornek_')][:extra]
+    db.executemany("UPDATE users SET is_active=0 WHERE employee_id=?",[(eid,) for eid in retired])
+    people=[p for p in people if p[0] not in retired]
+    quotas=[('Ankara','akademi',25),('Konya','akademi',40),('İzmir','akademi',15),('Konya','fulltime',15),('İstanbul','fulltime',5)]
+    remaining=list(people);assignments=[]
+    def normalize(city):return (city or '').lower().replace('i̇','i').replace('ı','i')
+    counts={'akademi':0,'fulltime':0}
+    for city,group,n in quotas:
+        remaining.sort(key=lambda p:(normalize(p[2])!=normalize(city),p[0]))
+        take,remaining=remaining[:n],remaining[n:]
+        for eid,_,_ in take:
+            index=counts[group];counts[group]+=1
+            limit=10 if group=='akademi' else 5
+            language='en' if index<limit else 'ar' if index<2*limit else 'tr'
+            assignments.append((city,group,language,eid))
+    outside=['Adana','Diyarbakır','Rize']
+    for i,(eid,_,city) in enumerate(remaining):
+        city=next((v for v in outside if normalize(v)==normalize(city)),outside[i%len(outside)])
+        assignments.append((city,'dis_kaynak','tr',eid))
+    db.executemany('UPDATE employees SET location=?,work_type=?,language=? WHERE employee_id=?',assignments)
+    db.execute("INSERT INTO demo_migrations VALUES('roster_mix_nov29')")
+
+
+def seed_historical_requests(state, path, end):
+    """Her ayın ilk iş gününe ait kapanmış örnek kaydı karar geçmişiyle sakla."""
+    from ortak.personel_deposu import list_people
+    with connect(path) as db:
+        if not db.execute("SELECT 1 FROM metadata WHERE key='synthetic' AND value='true'").fetchone():return
+        last=db.execute("SELECT value FROM metadata WHERE key='historical_requests_through'").fetchone()
+        if last and last[0]==str(end):return
+        people={str(p['employee_id']):p for p in list_people(state,True)}
+        for month in pd.date_range('2026-01-01',end,freq='MS'):
+            day=month.date()
+            while day.weekday()>4:day+=timedelta(days=1)
+            if day>end:continue
+            row=db.execute("SELECT employee_id FROM roster_history WHERE date=? AND json_extract(payload,'$.shift_code')='WORK' ORDER BY employee_id LIMIT 1",(str(day),)).fetchone()
+            person=people.get(row[0]) if row else None
+            if not person:continue
+            ident='DEMO-HIST-'+str(day)
+            stamp=str(day)+'T08:00:00+03:00'
+            event={'at':stamp,'actor':'demo-wfm','actor_name':'Planlama','action':'Talep sonuçlandı','from':'Planlamaya İletildi','to':'Uygulandı','note':'Sentetik geçmiş kaydı'}
+            item=dict(id=ident,created_at=stamp,created_by=person['username'],created_by_name=person['full_name'],employee_id=person['employee_id'],type='Genel Talep',start_date=str(day),end_date=str(day),queue='Closed',status='Uygulandı',source='personel',note='Vardiya bilgisi iletildi (sentetik).',targets=[],assigned_tls=[person['team_lead']],events=[event],version=1)
+            db.execute('INSERT OR IGNORE INTO requests VALUES(?,?,?)',(ident,1,dumps(item)))
+            db.execute('INSERT OR IGNORE INTO request_events(request_id,sequence,payload) VALUES(?,?,?)',(ident,0,dumps(event)))
+        db.execute("INSERT OR REPLACE INTO metadata VALUES('historical_requests_through',?)",(str(end),))
 
 
 def init_history(path):
@@ -77,6 +132,10 @@ def prepare(state,path,as_of=None):
     init_history(path)
     with connect(path) as db:
         if not db.execute("SELECT 1 FROM metadata WHERE key='synthetic' AND value='true'").fetchone():return
+        if not db.execute("SELECT 1 FROM metadata WHERE key='roster_mix_history'").fetchone():
+            db.execute("DELETE FROM roster_history WHERE json_extract(payload,'$.source') IN ('demo_phase7','demo_phase8')")
+            db.execute("DELETE FROM metadata WHERE key IN ('phase8_history','demo_status_through')")
+            db.execute("INSERT INTO metadata VALUES('roster_mix_history','1')")
         already_prepared=bool(db.execute("SELECT 1 FROM metadata WHERE key='phase8_history'").fetchone())
     from ortak.personel_deposu import list_people
     people=[p for p in list_people(state,True) if p['position']=='agent'];rng=random.Random(20260101)
@@ -92,7 +151,7 @@ def prepare(state,path,as_of=None):
                 for slot,calls in db.execute('SELECT slot,cagri_sayisi FROM calls_interval WHERE tarih=?',(day,)).fetchall():
                     local=random.Random(20260101+date.fromisoformat(day).toordinal()+int(slot))
                     answered=round(calls*(.93+local.random()*.06));within=round(answered*(.70+local.random()*.26))
-                    db.execute('INSERT OR IGNORE INTO interval_operations VALUES(?,?,?,?,?)',(day,slot,answered,within,max(1,round(calls*300/1800*1.2))))
+                    db.execute('INSERT OR IGNORE INTO interval_operations VALUES(?,?,?,?,?)',(day,slot,answered,within,5 if 7<=slot<=14 else max(1,round(calls*300/1800*1.2))))
             rows=[]
             for person in people:
                 eid=str(person['employee_id']);group=person['work_type'];off=int(person['employee_id'])%7;hire=date.fromisoformat(str(person.get('employment_start') or '2026-01-01')[:10]);exit=date.fromisoformat(person['employment_end']) if person.get('employment_end') else end+timedelta(days=1)
@@ -105,12 +164,10 @@ def prepare(state,path,as_of=None):
             db.executemany('INSERT OR IGNORE INTO roster_history VALUES(?,?,?)',rows)
             db.execute("INSERT INTO metadata VALUES('history_end',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",(str(end),))
         return
-    from scripts.ornek_kasim_haftasi import add_week
-    add_week(path)
     with connect(path) as db:
         for day,total in db.execute("SELECT tarih,cagri_sayisi FROM calls_daily WHERE tarih>='2026-01-01'").fetchall():
             for slot,calls in db.execute('SELECT slot,cagri_sayisi FROM calls_interval WHERE tarih=?',(day,)).fetchall():
-                answered=round(calls*(.93+rng.random()*.06));within=round(answered*(.70+rng.random()*.26));db.execute('INSERT OR IGNORE INTO interval_operations VALUES(?,?,?,?,?)',(day,slot,answered,within,max(1,round(calls*300/1800*1.2))))
+                answered=round(calls*(.93+rng.random()*.06));within=round(answered*(.70+rng.random()*.26));db.execute('INSERT OR IGNORE INTO interval_operations VALUES(?,?,?,?,?)',(day,slot,answered,within,5 if 7<=slot<=14 else max(1,round(calls*300/1800*1.2))))
         rows=[]
         for person in people:
             eid=str(person['employee_id']);group=person['work_type'];off=int(person['employee_id'])%7;hire=date.fromisoformat(str(person.get('employment_start') or '2026-01-01')[:10]);exit=date.fromisoformat(person['employment_end']) if person.get('employment_end') else end+timedelta(days=1)
@@ -123,6 +180,6 @@ def prepare(state,path,as_of=None):
                 record={'employee_id':eid,'date':str(d),'shift_code':code,'start':a if code=='WORK' else None,'end':b if code=='WORK' else None,'language':person.get('language','tr'),'source':'demo_phase7'}
                 rows.append((eid,str(d),dumps(record)));d+=timedelta(days=1)
         db.executemany('INSERT OR IGNORE INTO roster_history VALUES(?,?,?)',rows)
-        db.execute("INSERT INTO metadata VALUES('directory_revision','phase7') ON CONFLICT(key) DO UPDATE SET value=excluded.value")
+        db.execute("INSERT OR REPLACE INTO metadata VALUES('directory_revision','roster_mix_nov29') ON CONFLICT(key) DO UPDATE SET value=excluded.value")
         db.execute("INSERT INTO metadata VALUES('phase8_history',?)",('2026-01-01/'+str(end),))
         db.execute("INSERT INTO metadata VALUES('history_end',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",(str(end),))

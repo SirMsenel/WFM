@@ -34,7 +34,7 @@ def ensure_demo_exam_end_times(state):
     return changed
 
 
-def ensure_demo(path=DEFAULT_DB, today=None):
+def ensure_demo(path=DEFAULT_DB, today=None,people=None):
     init_db(path)
     with connect(path) as con:
         if con.execute("SELECT 1 FROM metadata WHERE key='demo_version'").fetchone():
@@ -45,22 +45,11 @@ def ensure_demo(path=DEFAULT_DB, today=None):
     # Gerçekleşen veri yalnızca tamamlanmış haftalara kadar üretilir. Böylece
     # içinde bulunulan hafta tahmin/planlama için temiz bir test alanı kalır.
     end=today-timedelta(days=today.weekday()+1)
-    dates=pd.date_range(end-timedelta(days=729),end)
-    rng=np.random.default_rng(20261107)
+    from ortak.sentetik_cagri import sample
     daily,intervals=[],[]
-    hours=np.arange(48)/2
-    weights=.025+np.exp(-((hours-11)/3.5)**2)+.82*np.exp(-((hours-17)/3.7)**2)
-    weights/=weights.sum()
-    for i,d in enumerate(dates):
-        weekly=[1.12,1.06,1.02,1.00,1.08,.69,.53][d.weekday()]
-        annual=1+.08*np.sin(2*np.pi*d.dayofyear/365.25)
-        billing=1.08 if d.day in (9,16,24,31) else 1
-        total=int(max(1000,12500*weekly*annual*billing*(1+i*.00012)+rng.normal(0,480)))
-        aht=float(round(290+18*np.sin(2*np.pi*d.dayofyear/365)+rng.normal(0,7),1))
-        counts=rng.multinomial(total,weights)
-        daily.append((str(d.date()),total,aht))
-        intervals.extend((str(d.date()),slot+1,int(n),round(aht+rng.normal(0,4),1)) for slot,n in enumerate(counts))
-    all_staff=employees()
+    for day in pd.date_range('2026-01-01',end):
+        total,slots=sample(day);daily.append(total);intervals.extend(slots)
+    all_staff=people if people is not None else employees()
     agents=[e for e in all_staff if e['position']=='agent']
     academy=[e for e in agents if e['work_type']=='akademi']
     next_week=today+timedelta(days=(7-today.weekday()))
@@ -82,6 +71,7 @@ def ensure_demo(path=DEFAULT_DB, today=None):
             pool=[e for e in academy if e['language']==lang and e['username'] not in schedules]
             if not pool:
                 pool=[e for e in academy if e['language']==lang]
+            if not pool:continue
             for offset in range(count):
                 e=pool[(day_i*count+offset)%len(pool)]
                 d=str(next_week+timedelta(days=day_i))
@@ -148,6 +138,7 @@ def ensure_demo(path=DEFAULT_DB, today=None):
             con.execute('INSERT OR IGNORE INTO requests VALUES(?,?,?)',(row['id'],1,dumps(row)))
             for seq,event in enumerate(row['events']):
                 con.execute('INSERT OR IGNORE INTO request_events(request_id,sequence,payload) VALUES(?,?,?)',(row['id'],seq,dumps(event)))
+        con.execute("INSERT INTO metadata VALUES('demo_curve_nov29','1')")
         con.execute('INSERT INTO metadata VALUES(?,?)',('demo_version','1'))
         con.execute('INSERT INTO metadata VALUES(?,?)',('history_end',str(end)))
         con.execute('INSERT INTO metadata VALUES(?,?)',('synthetic','true'))
@@ -161,24 +152,16 @@ def extend_demo_history_to_today(path=DEFAULT_DB, today=None):
         marker=con.execute("SELECT value FROM metadata WHERE key='synthetic'").fetchone()
         if not marker or marker[0]!='true':
             return
+        from ortak.sentetik_cagri import migrate_history
+        migrate_history(con,end)
         value=con.execute('SELECT MAX(tarih) FROM calls_daily').fetchone()[0]
         latest=date.fromisoformat(value) if value else end-timedelta(days=730)
         if latest>=end:
             return
-        hours=np.arange(48)/2
-        weights=.025+np.exp(-((hours-11)/3.5)**2)+.82*np.exp(-((hours-17)/3.7)**2)
-        weights/=weights.sum()
+        from ortak.sentetik_cagri import sample
         daily=[];intervals=[]
-        for d in pd.date_range(latest+timedelta(days=1),end):
-            seed=20261107+d.toordinal();rng=np.random.default_rng(seed)
-            weekly=[1.12,1.06,1.02,1.00,1.08,.69,.53][d.weekday()]
-            annual=1+.08*np.sin(2*np.pi*d.dayofyear/365.25)
-            billing=1.08 if d.day in (9,16,24,31) else 1
-            total=int(max(1000,12500*weekly*annual*billing+rng.normal(0,480)))
-            aht=float(round(290+18*np.sin(2*np.pi*d.dayofyear/365)+rng.normal(0,7),1))
-            counts=rng.multinomial(total,weights)
-            stamp=str(d.date());daily.append((stamp,total,aht))
-            intervals.extend((stamp,slot+1,int(n),round(aht+rng.normal(0,4),1)) for slot,n in enumerate(counts))
+        for d in pd.date_range(max(date(2026,1,1),latest+timedelta(days=1)),end):
+            total,slots=sample(d);daily.append(total);intervals.extend(slots)
         con.executemany('INSERT OR IGNORE INTO calls_daily VALUES(?,?,?)',daily)
         con.executemany('INSERT OR IGNORE INTO calls_interval VALUES(?,?,?,?)',intervals)
         con.execute("INSERT INTO metadata VALUES('history_end',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",(str(end),))
@@ -249,7 +232,8 @@ def bootstrap(state, path=DEFAULT_DB):
             for row in db.execute("SELECT key,payload FROM work_state WHERE key IN ('demo_clock_enabled','demo_clock_date','demo_clock_time')"):
                 if row['key'] not in state:state[row['key']]=loads(row['payload'])
         effective_today=demo_today(state)
-        ensure_demo(path,effective_today)
+        from ortak.personel_deposu import list_people
+        ensure_demo(path,effective_today,list_people(state))
         trim_demo_history_to_completed_week(path,effective_today)
         extend_demo_history_to_today(path,effective_today)
     else:init_db(path)
@@ -267,6 +251,8 @@ def bootstrap(state, path=DEFAULT_DB):
         ensure_demo_exam_end_times(state)
         from ortak.sabit_demo import prepare
         prepare(state,path,effective_today)
+        from ortak.sabit_demo import seed_historical_requests
+        seed_historical_requests(state,path,effective_today-timedelta(days=effective_today.weekday()+1))
         from ortak.statu_gecmisi import seed_demo
         seed_demo(state)
     from ortak.varsayilan_kurallar import enforce_current_rules
@@ -337,7 +323,7 @@ def bootstrap(state, path=DEFAULT_DB):
         grp['Oran(%)']=100*grp.cagri_sayisi/grp.groupby('Gün').cagri_sayisi.transform('sum')
         grp['Aralık']=grp.Slot.map(lambda s:f'{((s-1)*30)//60:02d}:{((s-1)*30)%60:02d} - {(s*30)//60:02d}:{(s*30)%60:02d}')
         profile=grp[['Gün','Slot','Aralık','Oran(%)']]
-        name='Demo · 2 yıllık 30 dk dağılım'
+        name='Demo · 2026 yarım saat dağılımı'
         state.update(sp_active_ratio_profile_df=profile,sp_active_ratio_profile_name=name,
                      sp_ratio_profiles=[{'name':name,'profile_df':profile,'created_at':datetime.now().isoformat(), 'meta':{'source':'SQLite demo'}}])
     if state.get('sp_active_ratio_profile_df') is not None:

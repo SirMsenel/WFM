@@ -37,6 +37,9 @@ def init_publications(path):
 def publish_plan(state,result,approval_ticket=None):
     result=publication_scope(result,state.get('planning_languages'))
     if not result.get('staff'):raise ValueError('Yayın kapsamındaki dil için personel bulunamadı.')
+    from ortak.statu_kapasite_raporu import empty_foreign_slots
+    empty=empty_foreign_slots(result)
+    if empty:raise ValueError(f"Yabancı dil planında ihtiyaç olan {len(empty)} dilimde hat boş. İlk dilim {empty[0]:%d.%m %H:%M}.")
     from ortak.statu_haklari import assert_complete
     assert_complete(state,result)
     gated=state.get("shift_rules",{}).get("publication_approvals",{}).get("enabled",False)
