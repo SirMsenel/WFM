@@ -1,5 +1,6 @@
 # Ayarlar — bu ekranın / servisin uygulama kodu.
 """Ayarlar — Planlama tarafından yönetilen yetkilendirme ve bağlantı durumu."""
+from pathlib import Path
 import streamlit as st
 from ortak.roller_ve_yetkiler import ROLE_LABELS,CAPTIONS,permissions,save_permissions
 
@@ -55,11 +56,18 @@ def render_theme():
     if st.button('Renk Paletini Uygula',key='settings_palette_apply',type='primary'):
         state['ui_palette']=choice;save_keys(state);st.rerun()
 
+def render_guide(filename):
+    document = Path(__file__).resolve().parents[1] / filename
+    st.markdown(document.read_text(encoding='utf-8'))
+
+
 _old_render=render
 
 def render():
     from ortak.gezinme import sections
     from modules.bildirim_kutusu import render as render_notices
-    pages={'Görünüm':render_theme,'Bildirimler':render_notices,'Görüş ve Talepler':render_feedback}
+    pages={'Görünüm':render_theme,'Bildirimler':render_notices,'Görüş ve Talepler':render_feedback,
+           'Kullanım Kılavuzu':lambda: render_guide('PRD.md'),
+           'Tasarım Sistemi':lambda: render_guide('design-system.md')}
     if (st.session_state.get('profile') or {}).get('position')=='wfm':pages={'Yetkilendirme':_old_render,**pages}
     sections('nav_settings',pages)
