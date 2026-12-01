@@ -18,7 +18,7 @@ def metric_cards(items,*,equal_height=True):
 def breakdown_cards(cards):
     """Kartın solunda toplam, sağında kapsam içindeki değerler."""
     blocks=[]
-    for title,total,details in cards:
+    for (title,total,details),accent in zip(cards,cycle(['#326d77','#515e90','#46705e','#80576d'])):
         lines=''.join(f'<div style="display:flex;justify-content:space-between;gap:8px"><span>{escape(str(label))}</span><b>{escape(str(value))}</b></div>' for label,value in details)
-        blocks.append(f'<section style="padding:14px;border:1px solid var(--wfm-line,#dbe9ee);border-radius:16px;background:var(--wfm-soft,#eef7f8);display:grid;grid-template-rows:auto 1fr;gap:10px"><b style="font-size:14px">{escape(title)}</b><div style="display:grid;grid-template-columns:minmax(62px,.8fr) 1.35fr;align-items:center;gap:10px"><strong style="font-size:20px">{escape(str(total))}</strong><div style="font-size:12px;line-height:1.7">{lines}</div></div></section>')
+        blocks.append(f'<section style="padding:14px;color:#293f4f;border:1px solid #dae4e8;border-top:3px solid {accent};border-radius:16px;background:linear-gradient(135deg,#fff,#f2f6f8);display:grid;grid-template-rows:auto 1fr;gap:10px"><b style="font-size:15px;color:{accent};border-bottom:1px solid #dbe4e8;padding-bottom:8px">{escape(title)}</b><div style="display:grid;grid-template-columns:minmax(62px,.8fr) 1.35fr;align-items:center;gap:10px"><strong style="font-size:20px">{escape(str(total))}</strong><div style="font-size:12px;line-height:1.7">{lines}</div></div></section>')
     st.markdown('<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(235px,100%),1fr));grid-auto-rows:1fr;gap:10px">'+''.join(blocks)+'</div>',unsafe_allow_html=True)

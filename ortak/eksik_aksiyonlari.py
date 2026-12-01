@@ -58,18 +58,33 @@ def suggestions(state,day,start_slot,end_slot,source_mode='Her ikisi',allowed_gr
     return sorted(accepted,key=lambda p:(bool(p['violations']),-p['gain'])),rejected
 
 
+def _suggestion_card(column,details):
+    from html import escape
+    card=column.container(border=True)
+    left,right=card.columns([1.5,1],gap='small')
+    left.markdown(f'<strong>{escape(str(details["Personel"]))}</strong><div style="font-size:18px;font-weight:700;color:#276572">{escape(details["Yeni saat"])}</div>',unsafe_allow_html=True)
+    right.markdown(f'<div style="width:100%;height:38px;display:grid;place-items:center;background:#e8f2f4;color:#315f68;border-radius:9px;font-size:13px;font-weight:650">{escape(str(details["Grup"]))}</div>',unsafe_allow_html=True)
+    card.caption(' · '.join(str(details[k]) for k in ('Aksiyon','Kural') if details.get(k)))
+    if 'Kapatılacak personel-saat' in details:card.caption(f"{details['Kapatılacak personel-saat']:.1f} kişi-saat açık")
+    return card,right
+
+
 def render_actions(state,result,key):
     import streamlit as st
     from modules.vardiya_plani.taslak_aksiyonlari import preview_draft_edit,apply_draft_edit
     ctx=state.get('plan_ctx',{})
     applied=state.setdefault(key+'_applied_'+str(ctx.get('start'))+'_'+str(ctx.get('end')), {})
-    for ident,(before,after) in list(applied.items()):
+    visible_count=0
+    for ident,entry in list(applied.items()):
+        before,after=entry[:2]
         current=next((r for r in state.get('draft_shift_plan',[]) if str(r['employee_id'])==str(after['employee_id']) and str(r['date'])==str(after['date'])),None)
         if current!=after:
             applied.pop(ident);continue
-        label,button=st.columns([4,1])
-        label.write(f"{after.get('full_name') or after['employee_id']} · {after['date']} · {after['start']}–{after['end']}")
-        if button.button('Kaldır',key=key+'_remove_'+ident):
+        if visible_count%3==0:columns=st.columns(3)
+        details=entry[2] if len(entry)>2 else {'Personel':after.get('full_name') or after['employee_id'],'Grup':after.get('group','—'),'Yeni saat':after['start']+'–'+after['end'],'Aksiyon':after['date']}
+        _,button=_suggestion_card(columns[visible_count%3],details)
+        visible_count+=1
+        if button.button('Kaldır',key=key+'_remove_'+ident,use_container_width=True):
             restored=before or dict(after,source='auto',shift_code='OFF',start=None,end=None,note='')
             checked,hard,soft=preview_draft_edit(state,restored)
             if hard:st.warning('Önceki vardiya güncel kurallarla çakışıyor. Taslak takviminde düzenleyin.')
@@ -151,16 +166,15 @@ def render_actions(state,result,key):
         with (st.container() if draft else cards):
             for offset in range(0,len(rows),3):
                 for index,(col,row) in enumerate(zip(st.columns(3),rows[offset:offset+3]),start=offset):
-                    status_color='#2f8d69' if row['Kural']=='Kurallara uygun' else '#c2763d'
-                    col.markdown('<div style="min-height:112px;background:#f5f9fb;border:1px solid #d5e5ec;border-radius:17px;padding:12px;margin:4px 0"><div style="display:flex;justify-content:space-between;gap:8px"><b>'+escape(row['Personel'])+'</b><span style="font-size:11px;background:#dcecf2;color:#315f73;padding:4px 7px;border-radius:8px">'+escape(row['Grup'])+'</span></div><div style="font-size:23px;color:#277e91;margin:12px 0">'+escape(row['Yeni saat'])+'</div><div style="display:inline-block;padding:4px 8px;border-radius:999px;background:'+status_color+'18;color:'+status_color+';font-size:11px;font-weight:750">'+escape(row['Kural'])+'</div><div style="margin-top:9px"><small>'+escape(row['Aksiyon'])+f" · {row['Kapatılacak personel-saat']:.1f} kişi-saat açık azalır</small></div></div>",unsafe_allow_html=True)
+                    card,action=_suggestion_card(col,row)
                     option=options[index];new=dict(option['row'],source='manual_single',note=reason)
                     ident=f"{new['employee_id']}_{new['date']}_{new['start']}_{new['end']}"
-                    override=col.checkbox('Kural uyarılarını kabul et',key=key+'_override_'+ident) if option['violations'] else False
-                    if col.button('Uygula',key=key+'_apply_'+ident,disabled=not reason.strip() or (bool(option['violations']) and not override)):
+                    override=card.checkbox('Kural uyarılarını kabul et',key=key+'_override_'+ident) if option['violations'] else False
+                    if action.button('Uygula',use_container_width=True,key=key+'_apply_'+ident,disabled=not reason.strip() or (bool(option['violations']) and not override)):
                         try:
                             checked,hard,soft=preview_draft_edit(state,new)
                             if (hard or soft) and not override:raise ValueError('Güncel kural uyarılarını kontrol edip onaylayın.')
                             before=next((r for r in state.get('draft_shift_plan',[]) if str(r['employee_id'])==str(new['employee_id']) and str(r['date'])==str(new['date'])),option['before'])
                             apply_draft_edit(state,new,(),checked,bool(hard),bool(soft))
-                            applied[ident]=(before,new);state.pop(cachekey,None);st.rerun()
+                            applied[ident]=(before,new,dict(row));state.pop(cachekey,None);st.rerun()
                         except ValueError as exc:col.warning(str(exc))

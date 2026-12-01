@@ -102,10 +102,8 @@ def coverage_summary(result,title='Yerleştirmelerin İhtiyaca Etkisi'):
         missing_items=[{'date':r.get('date'),'value':float(r.get('Eksik (dk)',0))} for r in rights if r.get('date')]
         meal_days=daily_counts(meal);break_days=daily_counts(breaks);missing_days=daily_counts(missing_items,lambda rows:round(sum(r['value'] for r in rows)));coaching_days=daily_counts(coaching,lambda rows:sum(int(r.get('remaining_capacity',1)) for r in rows))
         status_values=[('Yemek planı',sum(value for _,value in meal_days),minutes(meal),'#258f94','kişi',meal_days),('Mola planı',sum(value for _,value in break_days),minutes(breaks),'#7c69b0','kişi',break_days),('Shrinkage açığı','—' if any(r.get('Kural hatası') for r in rights) else f"{sum(r['Eksik (dk)'] for r in rights):.0f}",sum(r['Eksik (dk)'] for r in rights),'#c07845','dk',missing_days),('Açık koçluk',sum(value for _,value in coaching_days),minutes(coaching,True),'#398a60','adet',coaching_days)]
-        for col,(label,count,total,color,unit,days) in zip(st.columns(4),status_values):
-            second_label='Kural düzeltilmeli' if count=='—' else (f'{total:.0f} dakika' if unit!='dk' else 'dağıtılamayan süre')
-            day_html=''.join(f'<div style="padding:3px 7px;border-radius:7px;background:{color}11"><b>{name[:3]}</b> = {value}</div>' for name,value in days)
-            col.markdown(f'<div style="min-height:194px;padding:16px;border-radius:17px;border:1px solid {color}36;border-top:4px solid {color};background:{color}0d"><b style="color:{color};font-size:13px">{label}</b><div style="display:grid;grid-template-columns:.9fr 1.1fr;gap:10px;margin-top:8px;align-items:stretch"><div style="min-height:128px;display:flex;flex-direction:column;justify-content:center"><div style="font-size:27px;font-weight:800;color:#294c5b">{count} <small style="font-size:12px">{unit}</small></div><div style="margin-top:8px;color:#6c7f89;font-size:12px">{second_label}</div></div><div style="display:grid;align-content:center;gap:4px;font-size:9px;color:#5d7079">{day_html or '<span>Günlük kayıt yok</span>'}</div></div></div>',unsafe_allow_html=True)
+        from ortak.modern_kartlar import breakdown_cards
+        breakdown_cards([(label,f'{count} {unit} · {total:.0f} dk' if unit!='dk' else f'{count} dk',days) for label,count,total,color,unit,days in status_values])
         missing_rights=[r for r in rights if r['Eksik (dk)'] or r['Fazla (dk)'] or r.get('Kural hatası')]
         if missing_rights:st.dataframe(pd.DataFrame(missing_rights).drop(columns=['employee_id']).rename(columns={'date':'Tarih'}),hide_index=True,use_container_width=True)
     if 'Shrinkage statü bütçesi' in coverage and 'Mola kaybı' in coverage:
@@ -148,9 +146,11 @@ def workload_efficiency_summary(result,title='Planlanan Süre, Çağrı Kapasite
         value=max(0,int(round(value)));hours,minutes=divmod(value,60)
         return f'{hours:,} saat'.replace(',', '.') + (f' {minutes} dakika' if minutes else '') if hours else f'{minutes} dakika'
     st.markdown('#### '+title)
-    cards=[('Planlanan toplam çalışma',duration(work_minutes)),('Net çağrı ihtiyacı',duration(net_minutes)),('Yemek',duration(meal_minutes)),('Mola',duration(break_minutes)),('Koçluk',duration(coaching_minutes)),('Rapor',duration(report_minutes)),('Çağrıda beklenen süre',duration(call_minutes)),('Ortalama kapasite kullanımı',f'%{utilization:.1f}')]
-    metric_cards(cards[:4],equal_height=True);metric_cards(cards[4:],equal_height=True)
-    st.caption(f'Açık koçluk kapasitesi: {duration(open_coaching)} · Planlanan kayıp süresi çalışma süresinden düşülerek çağrıda beklenen süre hesaplanır.')
+    cards=[('Planlanan toplam çalışma',duration(work_minutes)),('Net çağrı ihtiyacı',duration(net_minutes)),('Yemek',duration(meal_minutes)),('Mola',duration(break_minutes)),('Koçluk',duration(coaching_minutes)),('Rapor',duration(report_minutes)),('Çağrıya ayrılabilir süre',duration(call_minutes)),('Ortalama kapasite kullanımı',f'%{utilization:.1f}')]
+    from html import escape
+    tiles=''.join(f'<div style="padding:16px 8px;text-align:center;border:1px solid #d8e6e8;border-radius:14px;background:#f5faf9;display:grid;align-content:center;gap:8px"><b style="font-size:13px;color:#47616b">{escape(label)}</b><strong style="font-size:20px;color:#243f49">{escape(value)}</strong></div>' for label,value in cards)
+    st.markdown('<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(185px,100%),1fr));grid-auto-rows:1fr;gap:10px">'+tiles+'</div>',unsafe_allow_html=True)
+    st.caption(f'Koçluk için ayrılabilecek süre {duration(open_coaching)}. Kapasite kullanımı, çağrıya ayrılabilir sürenin net ihtiyacı karşılamak için kullanılan payını gösterir.')
 
 
 def roster_summary(result,title='Grup Bazlı Plan Özeti'):
@@ -160,6 +160,25 @@ def roster_summary(result,title='Grup Bazlı Plan Özeti'):
     staff=result.get('staff',[]);rows=result.get('plan',[]);people={str(p['employee_id']):p for p in staff}
     if not rows:return
     st.markdown('### '+title)
+    if title.startswith('Otomatik Taslak'):
+        from ortak.modern_kartlar import breakdown_cards
+        from ortak.cagri_tahmin_servisi import DAY_NAMES
+        from ortak.planlama import LEAVE_LABELS
+        labels={'OFF':'OFF','GECE':'Gece','YILLIK_IZIN':'Yıllık izin','RAPOR':'Rapor','UCRETSIZ_IZIN':'Ücretsiz izin','WORK':'Çalışma','MESAI':'Çalışma'}
+        statuses=['Çalışma','OFF','Gece','Yıllık izin','Rapor','Ücretli izin','Ücretsiz izin','Diğer']
+        frame=pd.DataFrame([{'Tarih':str(r['date'])[:10],'Personel':str(r['employee_id']),'Grup':people.get(str(r['employee_id']),{}).get('work_type',r.get('group')),'Statü':labels.get(r['shift_code'],'Ücretli izin' if r['shift_code'] in LEAVE_LABELS else 'Diğer')} for r in rows]).drop_duplicates(['Tarih','Personel'],keep='last')
+        cards=[]
+        for label in ['Toplam personel',*statuses[1:]]:
+            subset=frame if label=='Toplam personel' else frame[frame['Statü']==label]
+            def count(part):return part.Personel.nunique() if label=='Toplam personel' else len(part)
+            cards.append((label,count(subset),[(name,count(subset[subset.Grup==group])) for group,name in WORK_LABELS.items()]))
+        breakdown_cards(cards)
+        st.caption('Toplam personel benzersiz kişileri, statüler kişi-günleri gösterir. Ücretli izin; evlilik, doğum, taşınma, mazeret ve bayram izinlerini kapsar. Yıllık izin ayrı gösterilir.')
+        matrix=pd.crosstab(frame['Statü'],frame.Tarih).reindex(statuses,fill_value=0)
+        matrix.columns=[pd.Timestamp(d).strftime('%d.%m.%Y')+' '+DAY_NAMES[pd.Timestamp(d).weekday()] for d in matrix.columns]
+        tones=dict(zip(statuses,['#e7f5ef','#e8f1fb','#eeeafb','#f8e9ee','#f9eee4','#f7edf4','#f2edf5','#eef2f4']))
+        st.dataframe(matrix.style.apply(lambda row:[f'background-color:{tones[row.name]};color:#263e4b;text-align:center']*len(row),axis=1),use_container_width=True)
+        return
     work=[r for r in rows if bounds(r) is not None];totals={'Toplam personel':len({str(r['employee_id']) for r in rows}),'OFF':sum(r.get('shift_code')=='OFF' for r in rows),'Gece':sum(r.get('shift_code')=='GECE' for r in rows),'Yıllık izin':sum(r.get('shift_code')=='YILLIK_IZIN' for r in rows),'Rapor':sum(r.get('shift_code')=='RAPOR' for r in rows)}
     from ortak.modern_kartlar import metric_cards
     from ortak.modern_kartlar import breakdown_cards

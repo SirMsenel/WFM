@@ -59,10 +59,10 @@ def render_group_priority():
     groups=list(rules)
     st.session_state.setdefault('plan_group_priority',groups)
     selected=[g for g in st.session_state.get('plan_group_priority',groups) if g in groups]
-    st.markdown('''<style>.st-key-placement-priority button{height:40px!important;border-radius:12px!important}.st-key-placement-priority [data-testid="stHorizontalBlock"]{gap:.45rem!important}</style>''',unsafe_allow_html=True)
+    st.markdown('''<style>.st-key-placement-priority button:disabled{opacity:1!important;color:#315e68!important;background:#edf6f6!important}.st-key-placement-priority button{height:44px!important;border-radius:12px!important}.st-key-placement-priority [data-testid="stHorizontalBlock"]{gap:.45rem!important}</style>''',unsafe_allow_html=True)
     with st.container(key='placement-priority'):
         title,*actions=st.columns(1+len(groups),vertical_alignment='center',gap='small')
-        title.markdown('<div style="height:40px;display:grid;align-items:center;padding:0 12px;border-radius:13px;background:linear-gradient(120deg,#e8f5f5,#f4eef9);border:1px solid #d7e7e8"><b style="font-size:13px;color:#315e68">Yerleştirme Önceliği</b></div>',unsafe_allow_html=True)
+        title.button('Yerleştirme Önceliği',disabled=True,key='placement_priority_label',use_container_width=True)
         ordered=selected+[g for g in groups if g not in selected]
         for col,group in zip(actions,ordered):
             rank=str(selected.index(group)+1) if group in selected else '○'

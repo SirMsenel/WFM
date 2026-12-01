@@ -100,7 +100,7 @@ def _render_day_line(profile_df: pd.DataFrame, key_prefix: str = "sp_reg_line"):
         title="7 Gün · Gün İçi Çağrı Dağılımı" if day_pick=="Tümü" else f"{day_pick} — Gün İçi Çağrı Dağılımı",
         category_orders={'Gün':order},
     )
-    fig.update_layout(height=320, margin=dict(l=20, r=20, t=50, b=20))
+    fig.update_layout(height=330, title_pad_b=6, margin=dict(l=20, r=20, t=60, b=20))
     fig.update_xaxes(tickangle=-45)
     st.plotly_chart(fig, use_container_width=True)
 
@@ -135,11 +135,12 @@ def render():
     selected=[];action=None;activate_name=None
     for offset in range(0,len(profiles),3):
         for column,p in zip(st.columns(3),profiles[offset:offset+3]):
-            with column.container(border=True,height=184):
+            with column.container(border=True):
                 name=p['name'];ident=hashlib.sha1(name.encode()).hexdigest()[:12]
                 color='#158570' if name==active else '#487ca8'
-                border=f'2px solid {color}' if name==active else '1px solid #dbe6ec';shadow='0 10px 28px #15857024' if name==active else '0 5px 18px #27485b0c'
-                st.markdown(f'<div style="padding:9px 12px;border:{border};box-shadow:{shadow};border-radius:16px;background:linear-gradient(145deg,{color}10,#fff);height:90px;box-sizing:border-box"><div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><div style="color:{color};font-weight:800;font-size:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{escape(name)}</div><span style="padding:4px 8px;border-radius:999px;background:{color}18;color:{color};font-size:11px;font-weight:750">{"AKTİF" if name==active else "KAYITLI"}</span></div><div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:5px"><div style="padding:4px 7px;background:#fff;border:1px solid #e8eef2;border-radius:10px"><small>Dönem</small><br><b>{escape(str(p.get("meta",{}).get("week_start","Genel")))}</b></div><div style="padding:4px 7px;background:#fff;border:1px solid #e8eef2;border-radius:10px"><small>Kayıt</small><br><b>{escape(str(p.get("meta",{}).get("rows_used_after_iqr","—")))}</b></div></div></div>',unsafe_allow_html=True)
+                meta=p.get('meta') or {}
+                tag='Aktif profil' if name==active else 'Kayıtlı profil'
+                st.markdown(f'<div style="border-left:3px solid {color};padding-left:10px;min-height:84px"><small style="color:{color};font-weight:650">{tag}</small><div style="font-size:17px;font-weight:700;overflow-wrap:anywhere">{escape(name)}</div><small>Dönem · {escape(str(meta.get("week_start","Genel")))} &nbsp; Kayıt · {escape(str(meta.get("rows_used_after_iqr","—")))}</small></div>',unsafe_allow_html=True)
                 pick,activate=st.columns(2)
                 if pick.checkbox('Seç',key='profile_card_'+ident):selected.append(name)
                 if activate.button('Aktif Yap',key='profile_activate_'+ident,disabled=name==active):activate_name=name

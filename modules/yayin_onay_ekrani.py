@@ -41,6 +41,8 @@ def render():
     if item['status']=='Reddedildi':st.warning('Planı yeniden düzenleyip onaya gönderin. '+item.get('reject_reason',''))
     if item['status']!='Bekliyor':return
     if s['profile'].get('position') not in {'wfm','planning_manager'}:st.info('Bu hesap bu aşamada yalnızca görüntüleyebilir.');return
+    if s['profile'].get('position')=='planning_manager' and item['rate']<=5:
+        st.caption('Bu plan için iki planlamacı onayı yeterlidir.');return
     from ortak.donem_kilitleri import render_guard
     from ortak.yayin_onaylari import approval_languages,is_current,ready
     scope={lang:lang in approval_languages(item) for lang in ('tr','en','ar')}
