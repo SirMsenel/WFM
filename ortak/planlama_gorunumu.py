@@ -103,7 +103,9 @@ def coverage_summary(result,title='Yerleştirmelerin İhtiyaca Etkisi'):
         meal_days=daily_counts(meal);break_days=daily_counts(breaks);missing_days=daily_counts(missing_items,lambda rows:round(sum(r['value'] for r in rows)));coaching_days=daily_counts(coaching,lambda rows:sum(int(r.get('remaining_capacity',1)) for r in rows))
         status_values=[('Yemek planı',sum(value for _,value in meal_days),minutes(meal),'#258f94','kişi',meal_days),('Mola planı',sum(value for _,value in break_days),minutes(breaks),'#7c69b0','kişi',break_days),('Shrinkage açığı','—' if any(r.get('Kural hatası') for r in rights) else f"{sum(r['Eksik (dk)'] for r in rights):.0f}",sum(r['Eksik (dk)'] for r in rights),'#c07845','dk',missing_days),('Açık koçluk',sum(value for _,value in coaching_days),minutes(coaching,True),'#398a60','adet',coaching_days)]
         from ortak.modern_kartlar import breakdown_cards
-        breakdown_cards([(label,f'{count} {unit} · {total:.0f} dk' if unit!='dk' else f'{count} dk',days) for label,count,total,color,unit,days in status_values])
+        breakdown_cards([(label,f'{count} {unit}',days) for label,count,total,color,unit,days in status_values],
+                        colors=[value[3] for value in status_values],
+                        notes=[f'{total:.0f} dakika' if unit!='dk' else 'Dağıtılamayan süre' for _,_,total,_,unit,_ in status_values])
         missing_rights=[r for r in rights if r['Eksik (dk)'] or r['Fazla (dk)'] or r.get('Kural hatası')]
         if missing_rights:st.dataframe(pd.DataFrame(missing_rights).drop(columns=['employee_id']).rename(columns={'date':'Tarih'}),hide_index=True,use_container_width=True)
     if 'Shrinkage statü bütçesi' in coverage and 'Mola kaybı' in coverage:
@@ -147,69 +149,41 @@ def workload_efficiency_summary(result,title='Planlanan Süre, Çağrı Kapasite
         return f'{hours:,} saat'.replace(',', '.') + (f' {minutes} dakika' if minutes else '') if hours else f'{minutes} dakika'
     st.markdown('#### '+title)
     cards=[('Planlanan toplam çalışma',duration(work_minutes)),('Net çağrı ihtiyacı',duration(net_minutes)),('Yemek',duration(meal_minutes)),('Mola',duration(break_minutes)),('Koçluk',duration(coaching_minutes)),('Rapor',duration(report_minutes)),('Çağrıya ayrılabilir süre',duration(call_minutes)),('Ortalama kapasite kullanımı',f'%{utilization:.1f}')]
-    from html import escape
-    tiles=''.join(f'<div style="padding:16px 8px;text-align:center;border:1px solid #d8e6e8;border-radius:14px;background:#f5faf9;display:grid;align-content:center;gap:8px"><b style="font-size:13px;color:#47616b">{escape(label)}</b><strong style="font-size:20px;color:#243f49">{escape(value)}</strong></div>' for label,value in cards)
-    st.markdown('<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(185px,100%),1fr));grid-auto-rows:1fr;gap:10px">'+tiles+'</div>',unsafe_allow_html=True)
+    metric_cards(cards[:4],centered=True);metric_cards(cards[4:],centered=True)
     st.caption(f'Koçluk için ayrılabilecek süre {duration(open_coaching)}. Kapasite kullanımı, çağrıya ayrılabilir sürenin net ihtiyacı karşılamak için kullanılan payını gösterir.')
 
 
 def roster_summary(result,title='Grup Bazlı Plan Özeti'):
     """Taslak ve onay ekranlarında aynı sayım tanımını kullan."""
     from ortak.personel import WORK_LABELS
-    from modules.vardiya_plani.vardiya_motoru import bounds
     staff=result.get('staff',[]);rows=result.get('plan',[]);people={str(p['employee_id']):p for p in staff}
     if not rows:return
     st.markdown('### '+title)
-    if title.startswith('Otomatik Taslak'):
-        from ortak.modern_kartlar import breakdown_cards
-        from ortak.cagri_tahmin_servisi import DAY_NAMES
-        from ortak.planlama import LEAVE_LABELS
-        labels={'OFF':'OFF','GECE':'Gece','YILLIK_IZIN':'Yıllık izin','RAPOR':'Rapor','UCRETSIZ_IZIN':'Ücretsiz izin','WORK':'Çalışma','MESAI':'Çalışma'}
-        statuses=['Çalışma','OFF','Gece','Yıllık izin','Rapor','Ücretli izin','Ücretsiz izin','Diğer']
-        frame=pd.DataFrame([{'Tarih':str(r['date'])[:10],'Personel':str(r['employee_id']),'Grup':people.get(str(r['employee_id']),{}).get('work_type',r.get('group')),'Statü':labels.get(r['shift_code'],'Ücretli izin' if r['shift_code'] in LEAVE_LABELS else 'Diğer')} for r in rows]).drop_duplicates(['Tarih','Personel'],keep='last')
-        cards=[]
-        for label in ['Toplam personel',*statuses[1:]]:
-            subset=frame if label=='Toplam personel' else frame[frame['Statü']==label]
-            def count(part):return part.Personel.nunique() if label=='Toplam personel' else len(part)
-            cards.append((label,count(subset),[(name,count(subset[subset.Grup==group])) for group,name in WORK_LABELS.items()]))
-        breakdown_cards(cards)
-        st.caption('Toplam personel benzersiz kişileri, statüler kişi-günleri gösterir. Ücretli izin; evlilik, doğum, taşınma, mazeret ve bayram izinlerini kapsar. Yıllık izin ayrı gösterilir.')
-        matrix=pd.crosstab(frame['Statü'],frame.Tarih).reindex(statuses,fill_value=0)
-        matrix.columns=[pd.Timestamp(d).strftime('%d.%m.%Y')+' '+DAY_NAMES[pd.Timestamp(d).weekday()] for d in matrix.columns]
-        tones=dict(zip(statuses,['#e7f5ef','#e8f1fb','#eeeafb','#f8e9ee','#f9eee4','#f7edf4','#f2edf5','#eef2f4']))
-        st.dataframe(matrix.style.apply(lambda row:[f'background-color:{tones[row.name]};color:#263e4b;text-align:center']*len(row),axis=1),use_container_width=True)
-        return
-    work=[r for r in rows if bounds(r) is not None];totals={'Toplam personel':len({str(r['employee_id']) for r in rows}),'OFF':sum(r.get('shift_code')=='OFF' for r in rows),'Gece':sum(r.get('shift_code')=='GECE' for r in rows),'Yıllık izin':sum(r.get('shift_code')=='YILLIK_IZIN' for r in rows),'Rapor':sum(r.get('shift_code')=='RAPOR' for r in rows)}
-    from ortak.modern_kartlar import metric_cards
     from ortak.modern_kartlar import breakdown_cards
-    cards=[]
-    for label,code in [('Toplam personel',None),('OFF','OFF'),('Gece','GECE'),('Yıllık izin','YILLIK_IZIN'),('Rapor','RAPOR')]:
-        details=[]
-        for group,name in WORK_LABELS.items():
-            subset=[r for r in rows if people.get(str(r['employee_id']),{}).get('work_type',r.get('group'))==group]
-            details.append((name,len({r['employee_id'] for r in subset}) if code is None else sum(r['shift_code']==code for r in subset)))
-        cards.append((label,totals[label],details))
-    breakdown_cards(cards)
     from ortak.cagri_tahmin_servisi import DAY_NAMES
-    table=[]
-    for raw_day in sorted({str(r.get('date'))[:10] for r in rows if r.get('date')}):
-        chosen=[r for r in rows if str(r.get('date'))[:10]==raw_day]
-        by_person={str(r['employee_id']):r for r in chosen};counts={'Çalışma':0,'OFF':0,'Gece':0,'Yıllık izin':0,'Rapor':0,'Diğer statü':0}
-        for row in by_person.values():
-            code=row.get('shift_code')
-            if code=='GECE':counts['Gece']+=1
-            elif bounds(row) is not None:counts['Çalışma']+=1
-            elif code=='OFF':counts['OFF']+=1
-            elif code=='YILLIK_IZIN':counts['Yıllık izin']+=1
-            elif code=='RAPOR':counts['Rapor']+=1
-            else:counts['Diğer statü']+=1
-        table.append({'Tarih':pd.Timestamp(raw_day).strftime('%d.%m.%Y'),'Gün':DAY_NAMES[pd.Timestamp(raw_day).weekday()],'Toplam personel':sum(counts.values()),**counts})
-    from html import escape
-    colors={'Çalışma':'#2f8f75','OFF':'#4f7fac','Gece':'#7d64aa','Yıllık izin':'#c27691','Rapor':'#d18456','Diğer statü':'#71818a'}
-    for offset in range(0,len(table),4):
-        for col,item in zip(st.columns(min(4,len(table[offset:offset+4]))),table[offset:offset+4]):
-            chips=''.join(f'<span style="display:flex;justify-content:space-between;gap:8px;padding:5px 7px;border-radius:8px;background:{colors[key]}12;color:{colors[key]}"><b>{escape(key)}</b><b>{item[key]}</b></span>' for key in colors)
-            col.markdown(f'<div style="min-height:225px;padding:14px;border:1px solid #dce7ec;border-radius:17px;background:linear-gradient(145deg,#fff,#f7fafb);box-shadow:0 4px 14px #284b5b0c"><div style="font-size:12px;color:#6b7e87">{escape(item["Gün"])}</div><div style="font-size:17px;font-weight:800;color:#315565;margin:2px 0 10px">{escape(item["Tarih"])}</div><div style="display:grid;gap:5px">{chips}</div></div>',unsafe_allow_html=True)
+    from ortak.planlama import LEAVE_LABELS
+    labels={'OFF':'OFF','GECE':'Gece','YILLIK_IZIN':'Yıllık izin','RAPOR':'Rapor','UCRETSIZ_IZIN':'Ücretsiz izin','WORK':'Çalışma','MESAI':'Çalışma'}
+    statuses=['Çalışma','OFF','Gece','Yıllık izin','Rapor','Ücretli izin','Ücretsiz izin','Diğer']
+    frame=pd.DataFrame([{'Tarih':str(r['date'])[:10],'Personel':str(r['employee_id']),'Grup':people.get(str(r['employee_id']),{}).get('work_type',r.get('group')),'Statü':labels.get(r['shift_code'],'Ücretli izin' if r['shift_code'] in LEAVE_LABELS else 'Diğer')} for r in rows]).drop_duplicates(['Tarih','Personel'],keep='last')
+    cards=[]
+    for label in ['Toplam personel',*statuses[1:]]:
+        subset=frame if label=='Toplam personel' else frame[frame['Statü']==label]
+        def count(part):return part.Personel.nunique() if label=='Toplam personel' else len(part)
+        cards.append((label,count(subset),[(name,count(subset[subset.Grup==group])) for group,name in WORK_LABELS.items()]))
+    breakdown_cards(cards)
+    st.caption('Toplam personel benzersiz kişileri, statüler kişi-günleri gösterir. Ücretli izin; evlilik, doğum, taşınma, mazeret ve bayram izinlerini kapsar. Yıllık izin ayrı gösterilir.')
+    matrix=pd.crosstab(frame['Statü'],frame.Tarih).reindex(statuses,fill_value=0)
+    matrix.columns=[pd.Timestamp(d).strftime('%d.%m.%Y')+' '+DAY_NAMES[pd.Timestamp(d).weekday()] for d in matrix.columns]
+    tones=dict(zip(statuses,['#e7f5ef','#e8f1fb','#eeeafb','#f8e9ee','#f9eee4','#f7edf4','#f2edf5','#eef2f4']))
+    # Streamlit displays a DataFrame index with its own fixed theme. Render
+    # the status as a data column so its colour also appears in the grid.
+    matrix=matrix.reset_index()
+    ink=dict(zip(statuses,['#216c50','#295c87','#60428a','#974b6c','#9a542d','#8d4c86','#654b86','#495d6b']))
+    def row_style(row):
+        name=row['Statü']
+        background=f'background-color:{tones[name]};'
+        return [background+f'color:{ink[name]};font-weight:bold']+[background+'color:#263e4b;text-align:center']*(len(row)-1)
+    st.dataframe(matrix.style.apply(row_style,axis=1),hide_index=True,use_container_width=True)
 
 
 def erlang_summary_values(result):
