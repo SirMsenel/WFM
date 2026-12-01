@@ -12,7 +12,7 @@ import numpy as np
 import pandas as pd
 
 
-NON_WORK = {"OFF", "YILLIK_IZIN", "EVLILIK_IZNI", "MAZERET_IZNI", "RAPOR", "UCRETSIZ_IZIN", "DOGUM_IZNI", "SINAV", "DERS", "BAYRAM"}
+NON_WORK = {"TASINMA_IZNI", "OFF", "YILLIK_IZIN", "EVLILIK_IZNI", "MAZERET_IZNI", "RAPOR", "UCRETSIZ_IZIN", "DOGUM_IZNI", "SINAV", "DERS", "BAYRAM"}
 
 
 def minutes(value):

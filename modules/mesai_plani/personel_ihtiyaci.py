@@ -179,17 +179,31 @@ def render():
         # Örnek veri tarihini değil, uygulamanın açıldığı güne kadar oluşan geçmişi
         # kullan. Böylece demo ilerleyen tarihlerde de öneri üretmeye devam eder.
         end_hist=pd.Timestamp.now(tz='Europe/Istanbul').date()-timedelta(days=1)
+        from ortak.calisma_modu import demo_enabled
+        if demo_enabled():
+            from ortak.demo_zamani import today,historical_end
+            end_hist=historical_end(today(st.session_state))
         history_range=st.date_input('Öneri için geçmiş aralık',(end_hist-timedelta(days=183),end_hist),key='shrinkage_history_dates')
         if len(history_range)==2:
             if st.button('Geçmiş Kullanımı İncele',key='shrinkage_suggest'):
                 with st.spinner('Yemek, mola ve koçluk süreleri ölçülüyor…'):table,overall,synthetic=suggested_shrinkage(st.session_state,*history_range,by_weekday=True)
+                from ortak.statu_gecmisi import actuals
+                observed=actuals(st.session_state,*history_range)
+                left=pd.to_datetime(observed['start']).clip(lower=pd.Timestamp(history_range[0]))
+                right=pd.to_datetime(observed['end']).clip(upper=pd.Timestamp(history_range[1])+pd.Timedelta(days=1))
+                grouped=observed.assign(hours=(right-left).dt.total_seconds()/3600).groupby('kind').agg(Kayıt=('id','count'),Saat=('hours','sum')).rename_axis('Statü')
+                st.session_state['shrinkage_history_breakdown']=(tuple(history_range),grouped)
                 st.session_state['shrinkage_history_proposal']=(table,overall,synthetic)
             proposal=st.session_state.get('shrinkage_history_proposal')
             if proposal:
                 table,overall,synthetic=proposal
                 if synthetic:st.info('Öneri sentetik statü gerçekleşmelerine dayanır; gerçek kurum kaybı değildir.')
                 st.metric('Önerilen ortalama shrinkage',f'%{overall:.2f}' if overall is not None else 'Veri yok')
-                st.caption('Bu oran, geçmişte yemek + mola + koçluğa ayrılan sürenin toplam vardiya süresindeki payıdır. Hafta sonu gibi daha az personelin çalıştığı günler kendi geçmişiyle değerlendirilir; her hafta günü ve yarım saat için ayrı öneri oluşur.')
+                st.caption('Bu oran, vardiya süresi içinde statülerde geçen süreyi ve izin nedeniyle kullanılamayan planlı saatleri içerir. Hafta sonu gibi daha az personelin çalıştığı günler kendi geçmişiyle değerlendirilir; her hafta günü ve yarım saat için ayrı öneri oluşur.')
+                breakdown=st.session_state.get('shrinkage_history_breakdown')
+                if breakdown and breakdown[0]==tuple(history_range):
+                    st.markdown('##### Dönem boyunca statü kullanımı')
+                    st.dataframe(breakdown[1].style.format({'Saat':'{:.1f}'}),use_container_width=True)
                 if 'Gün' in table:
                     daily=table.groupby('Gün',sort=False)[['Çalışma kişi-saat','Statü kişi-saat']].sum()
                     daily['Kayıp (%)']=100*daily['Statü kişi-saat']/daily['Çalışma kişi-saat'].replace(0,float('nan'))

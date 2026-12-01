@@ -1,4 +1,5 @@
 """Sentetik geçmiş 01.01.2026'dan uygulamanın açıldığı güne kadar uzatılır. Kullanıcı planlarını ezmez."""
+from ortak.demo_zamani import historical_end
 from datetime import date,timedelta,datetime
 from zoneinfo import ZoneInfo
 from pathlib import Path
@@ -126,16 +127,23 @@ def history_rows(state,start=None,end=None):
     return list(output.values())
 
 
+def _working_window(group, employee_id, day):
+    hours={'fulltime':9,'akademi':7,'dis_kaynak':10}.get(group,8)
+    rotation=(int(employee_id)+day.isocalendar().week)%40
+    start=0 if rotation==0 else (7,8,9,10,11,12,13)[rotation%7]
+    return f'{start:02d}:00',f'{start+hours:02d}:00'
+
+
 def prepare(state,path,as_of=None):
     # Tarih denetimi, demo ekranındaki geçici zamanla da çalışır.
-    end=(as_of or datetime.now(ZoneInfo('Europe/Istanbul')).date())-timedelta(days=(as_of or datetime.now(ZoneInfo('Europe/Istanbul')).date()).weekday()+1)
+    end=historical_end(as_of or datetime.now(ZoneInfo('Europe/Istanbul')).date())
     init_history(path)
     with connect(path) as db:
         if not db.execute("SELECT 1 FROM metadata WHERE key='synthetic' AND value='true'").fetchone():return
-        if not db.execute("SELECT 1 FROM metadata WHERE key='roster_mix_history'").fetchone():
+        if not db.execute("SELECT 1 FROM metadata WHERE key='status_history_dec01'").fetchone():
             db.execute("DELETE FROM roster_history WHERE json_extract(payload,'$.source') IN ('demo_phase7','demo_phase8')")
             db.execute("DELETE FROM metadata WHERE key IN ('phase8_history','demo_status_through')")
-            db.execute("INSERT INTO metadata VALUES('roster_mix_history','1')")
+            db.execute("INSERT INTO metadata VALUES('status_history_dec01','1')")
         already_prepared=bool(db.execute("SELECT 1 FROM metadata WHERE key='phase8_history'").fetchone())
     from ortak.personel_deposu import list_people
     people=[p for p in list_people(state,True) if p['position']=='agent'];rng=random.Random(20260101)
@@ -159,8 +167,10 @@ def prepare(state,path,as_of=None):
                     d=d.date();free=d.weekday()==off or (group=='fulltime' and d.weekday()==(off+1)%7);code='OFF' if free else 'WORK'
                     if not free and d.day==20 and int(eid)%11==0:code='YILLIK_IZIN'
                     if not free and d.day==12 and int(eid)%17==0:code='RAPOR'
-                    a,b=('08:00','18:00') if group=='dis_kaynak' else ('10:00','17:00') if group=='akademi' else ('08:00','17:00')
-                    rows.append((eid,str(d),dumps({'employee_id':eid,'date':str(d),'shift_code':code,'start':a if code=='WORK' else None,'end':b if code=='WORK' else None,'language':person.get('language','tr'),'source':'demo_phase8'})))
+                    if not free and d.day==8 and (int(eid)+d.month)%83==0:code='EVLILIK_IZNI'
+                    if not free and d.day==18 and (int(eid)+d.month)%97==0:code='TASINMA_IZNI'
+                    a,b=_working_window(group,eid,d)
+                    rows.append((eid,str(d),dumps({'employee_id':eid,'date':str(d),'shift_code':code,'scheduled_start':a,'scheduled_end':b,'start':a if code=='WORK' else None,'end':b if code=='WORK' else None,'language':person.get('language','tr'),'source':'demo_phase8'})))
             db.executemany('INSERT OR IGNORE INTO roster_history VALUES(?,?,?)',rows)
             db.execute("INSERT INTO metadata VALUES('history_end',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",(str(end),))
         return
@@ -176,8 +186,10 @@ def prepare(state,path,as_of=None):
                 free=d.weekday()==off or (group=='fulltime' and d.weekday()==(off+1)%7);code='OFF' if free else 'WORK'
                 if not free and d.day==20 and int(eid)%11==0:code='YILLIK_IZIN'
                 if not free and d.day==12 and int(eid)%17==0:code='RAPOR'
-                a,b=('08:00','18:00') if group=='dis_kaynak' else ('10:00','17:00') if group=='akademi' else ('08:00','17:00')
-                record={'employee_id':eid,'date':str(d),'shift_code':code,'start':a if code=='WORK' else None,'end':b if code=='WORK' else None,'language':person.get('language','tr'),'source':'demo_phase7'}
+                if not free and d.day==8 and (int(eid)+d.month)%83==0:code='EVLILIK_IZNI'
+                if not free and d.day==18 and (int(eid)+d.month)%97==0:code='TASINMA_IZNI'
+                a,b=_working_window(group,eid,d)
+                record={'employee_id':eid,'date':str(d),'shift_code':code,'scheduled_start':a,'scheduled_end':b,'start':a if code=='WORK' else None,'end':b if code=='WORK' else None,'language':person.get('language','tr'),'source':'demo_phase7'}
                 rows.append((eid,str(d),dumps(record)));d+=timedelta(days=1)
         db.executemany('INSERT OR IGNORE INTO roster_history VALUES(?,?,?)',rows)
         db.execute("INSERT OR REPLACE INTO metadata VALUES('directory_revision','roster_mix_nov29') ON CONFLICT(key) DO UPDATE SET value=excluded.value")

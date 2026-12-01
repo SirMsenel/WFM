@@ -1,5 +1,6 @@
 # Ortak / Ornek Veri — bu ekranın / servisin uygulama kodu.
 """Deterministic synthetic call history and a persistent, explorable workbench."""
+from ortak.demo_zamani import historical_end
 from datetime import date, datetime, timedelta
 from pathlib import Path
 import sqlite3
@@ -44,7 +45,7 @@ def ensure_demo(path=DEFAULT_DB, today=None,people=None):
     today=today or datetime.now(ZoneInfo('Europe/Istanbul')).date()
     # Gerçekleşen veri yalnızca tamamlanmış haftalara kadar üretilir. Böylece
     # içinde bulunulan hafta tahmin/planlama için temiz bir test alanı kalır.
-    end=today-timedelta(days=today.weekday()+1)
+    end=historical_end(today)
     from ortak.sentetik_cagri import sample
     daily,intervals=[],[]
     for day in pd.date_range('2026-01-01',end):
@@ -147,7 +148,7 @@ def ensure_demo(path=DEFAULT_DB, today=None,people=None):
 def extend_demo_history_to_today(path=DEFAULT_DB, today=None):
     """Extend only missing synthetic call days; institutional data is never overwritten."""
     today=today or datetime.now(ZoneInfo('Europe/Istanbul')).date()
-    end=today-timedelta(days=today.weekday()+1)
+    end=historical_end(today)
     with connect(path) as con:
         marker=con.execute("SELECT value FROM metadata WHERE key='synthetic'").fetchone()
         if not marker or marker[0]!='true':
@@ -175,7 +176,7 @@ def trim_demo_history_to_completed_week(path=DEFAULT_DB, today=None):
     manually published records and later institution data are never deleted.
     """
     today=today or datetime.now(ZoneInfo('Europe/Istanbul')).date()
-    end=today-timedelta(days=today.weekday()+1)
+    end=historical_end(today)
     with connect(path) as con:
         marker=con.execute("SELECT value FROM metadata WHERE key='synthetic'").fetchone()
         if not marker or marker[0]!='true':
@@ -185,11 +186,17 @@ def trim_demo_history_to_completed_week(path=DEFAULT_DB, today=None):
             return False
         tables={r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type='table'")}
         changed=False
-        for table,column in [('calls_daily','tarih'),('calls_interval','tarih'),('interval_operations','tarih')]:
-            if table not in tables:continue
-            before=con.total_changes
-            con.execute(f'DELETE FROM {table} WHERE {column}>?',(str(end),))
-            changed|=con.total_changes>before
+        # A demo workspace can also contain imported actuals. Trim only days
+        # whose daily total and all 48 intervals still match the demo generator.
+        from ortak.sentetik_cagri import sample
+        for raw in con.execute('SELECT tarih,cagri_sayisi,aht_sec FROM calls_daily WHERE tarih>?',(str(end),)).fetchall():
+            daily,slots=sample(pd.Timestamp(raw[0]))
+            if tuple(raw)!=daily:continue
+            stored=con.execute('SELECT tarih,slot,cagri_sayisi,aht_sec FROM calls_interval WHERE tarih=? ORDER BY slot',(raw[0],)).fetchall()
+            if list(map(tuple,stored))!=slots:continue
+            for table in ('calls_daily','calls_interval','interval_operations'):
+                if table in tables:con.execute(f'DELETE FROM {table} WHERE tarih=?',(raw[0],))
+            changed=True
         if 'roster_history' in tables:
             before=con.total_changes
             con.execute("DELETE FROM roster_history WHERE date>? AND (payload LIKE '%demo_phase%' OR payload LIKE '%\\\"source\\\": \\\"demo%')",(str(end),))
@@ -252,7 +259,7 @@ def bootstrap(state, path=DEFAULT_DB):
         from ortak.sabit_demo import prepare
         prepare(state,path,effective_today)
         from ortak.sabit_demo import seed_historical_requests
-        seed_historical_requests(state,path,effective_today-timedelta(days=effective_today.weekday()+1))
+        seed_historical_requests(state,path,historical_end(effective_today))
         from ortak.statu_gecmisi import seed_demo
         seed_demo(state)
     from ortak.varsayilan_kurallar import enforce_current_rules

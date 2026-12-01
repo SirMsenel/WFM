@@ -3,7 +3,7 @@
 from datetime import date
 import pandas as pd
 
-LEAVE_LABELS={'YILLIK_IZIN':'Yıllık izin','EVLILIK_IZNI':'Evlilik izni','MAZERET_IZNI':'Mazeret izni',
+LEAVE_LABELS={'TASINMA_IZNI':'Taşınma izni','YILLIK_IZIN':'Yıllık izin','EVLILIK_IZNI':'Evlilik izni','MAZERET_IZNI':'Mazeret izni',
               'RAPOR':'Rapor','UCRETSIZ_IZIN':'Ücretsiz izin','DOGUM_IZNI':'Doğum izni','BAYRAM':'Bayram izni'}
 SHIFT_LABELS={**LEAVE_LABELS,'GECE':'Gece','SINAV':'Sınav','DERS':'Ders','OFF':'OFF','WORK':'Çalışma','MESAI':'Ek mesai'}
 REQUEST_CODES={'Yıllık İzin Talebi':'YILLIK_IZIN','Evlilik İzni Talebi':'EVLILIK_IZNI',

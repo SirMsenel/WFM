@@ -24,3 +24,8 @@ def completed_week_end(state=None):
     day=today(state)
     from datetime import timedelta
     return day-timedelta(days=day.weekday()+1)
+
+
+def historical_end(day):
+    from datetime import date, timedelta
+    return min(date(2026, 11, 15), day - timedelta(days=day.weekday()+1))

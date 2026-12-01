@@ -60,19 +60,8 @@ def coverage_summary(result,title='Yerleştirmelerin İhtiyaca Etkisi'):
     _ring(second[2],'Fazladan planlanan',f'{excess:.0f} kişi',excess/(needed+excess) if needed+excess else 0,'#3d9a6b',f'{excess_slots} yarım saat · {excess/2:.1f} personel-saat')
     if excess:st.info('Yeşil + hücreler ihtiyacın üzerinde planlanan kapasiteyi gösterir. Yeni otomatik atamalar tanımlı fazla personel sınırını korur.')
     if 'Shrinkage (%)' in coverage and 'Planlanan Agent' in coverage:
-        from ortak.modern_kartlar import metric_cards
-        groups=(st.session_state.get('status_rules') or {}).get('groups',{})
-        meals=sorted({int(g['meal_minutes']) for g in groups.values() if g.get('meal_minutes') and not g.get('meal_disabled')} or {30})
-        pauses=sorted({int(g['break_preferred_minutes']) for g in groups.values() if g.get('break_preferred_minutes')} or {10})
-        meal=st.selectbox('Hesaba alınan yemek süresi (dakika)',meals,key='budget_meal_'+title) if len(meals)>1 else meals[0]
-        pause=st.selectbox('Hesaba alınan mola süresi (dakika)',pauses,key='budget_pause_'+title) if len(pauses)>1 else pauses[0]
-        agents=pd.to_numeric(coverage['Planlanan Agent']).clip(lower=0)
-        budget=agents*pd.to_numeric(coverage['Shrinkage (%)']).fillna(0).clip(0,99)*.3
-        def slots(duration):
-            return int(pd.concat([agents,(budget/duration).apply(math.floor)],axis=1).min(axis=1).sum())
-        st.markdown('#### Shrinkage ile planlanabilecek statüler')
-        metric_cards([('Toplam statü bütçesi',f'{budget.sum():,.0f} dakika'),(f'Yalnızca yemek · {meal} dakika',f'{slots(meal)} katılım'),(f'Yalnızca mola · {pause} dakika',f'{slots(pause)} katılım')],equal_height=True)
-        st.caption('Her yarım saatin bütçesi ayrı hesaplanır. Yemek ve mola aynı bütçeyi paylaşır. Kartlar bütçenin tamamı tek statüye ayrıldığında ulaşılabilecek üst sınırı gösterir.')
+        from ortak.erlang_gunluk import render as daily_erlang
+        daily_erlang(result['coverage'], title, result.get('breaks'))
     if result.get('breaks') is not None and result.get('staff'):
         from ortak.statu_haklari import balance
         rights=balance(st.session_state,result.get('plan',[]),result['staff'],result['breaks'])

@@ -39,14 +39,24 @@ def seed_demo(state):
             actual.clear();planned.clear()
         for entry in db.execute('SELECT payload FROM roster_history WHERE date>? AND date<=?',(since,end)):
             row=loads(entry[0]);span=bounds(row)
+            leave={'RAPOR':'Rapor','YILLIK_IZIN':'Yıllık izin','EVLILIK_IZNI':'Evlilik izni','TASINMA_IZNI':'Taşınma izni'}.get(row.get('shift_code'))
+            if leave and row.get('scheduled_start'):
+                left=row['date']+' '+row['scheduled_start']+':00';right=row['date']+' '+row['scheduled_end']+':00'
+                ident=f"DEMO-LEAVE-{row['employee_id']}-{row['date']}"
+                actual.append((ident,str(row['employee_id']),left,right,leave,'synthetic'))
+                continue
             if not span:continue
             a,b=span;eid=str(row['employee_id']);weekend=a.weekday()>=5
-            intervals=[('Mola',a+timedelta(minutes=90),10 if weekend else 15)]
+            intervals=[('Mola',a+timedelta(minutes=65+5*((a.day+sum(map(ord,eid)))%12)),10 if weekend else 15)]
             if b-a>=timedelta(hours=4):
                 intervals.append(('Yemek',a+(b-a)/2,20 if weekend else 30))
                 if not weekend:intervals.append(('Mola',b-timedelta(minutes=90),15))
             if (a.toordinal()+sum(map(ord,eid)))%14==0 and b-a>=timedelta(hours=5):
                 intervals.append(('Koçluk',a+timedelta(minutes=135),15))
+            if (a.toordinal()+sum(map(ord,eid)))%23==0:
+                left=a+timedelta(minutes=49)
+                if left+timedelta(minutes=12)<=b:
+                    actual.append((f"DEMO-FAULT-{eid}-{row['date']}",eid,str(left),str(left+timedelta(minutes=12)),'Sistemsel sorun','synthetic'))
             for i,(kind,left,minutes) in enumerate(intervals):
                 right=left+timedelta(minutes=minutes)
                 if left<a or right>b:continue
@@ -111,6 +121,8 @@ def suggested_shrinkage(state,start,end,by_weekday=False):
         np.add.at(target,slots,seconds)
     for row in roster:
         span=bounds(row)
+        if not span and row.get('shift_code') in {'RAPOR','YILLIK_IZIN','EVLILIK_IZNI','TASINMA_IZNI'} and row.get('scheduled_start'):
+            span=(row['date']+' '+row['scheduled_start'],row['date']+' '+row['scheduled_end'])
         if not span:continue
         a,b=(pd.Timestamp(v).value for v in span)
         accumulate(denominator,a,b)
