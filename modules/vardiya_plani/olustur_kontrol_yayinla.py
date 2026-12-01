@@ -61,14 +61,13 @@ def render_group_priority():
     selected=[g for g in st.session_state.get('plan_group_priority',groups) if g in groups]
     st.markdown('''<style>.st-key-placement-priority button{height:40px!important;border-radius:12px!important}.st-key-placement-priority [data-testid="stHorizontalBlock"]{gap:.45rem!important}</style>''',unsafe_allow_html=True)
     with st.container(key='placement-priority'):
-        title,content=st.columns([1.05,3.95],vertical_alignment='center',gap='small')
+        title,*actions=st.columns(1+len(groups),vertical_alignment='center',gap='small')
         title.markdown('<div style="height:40px;display:grid;align-items:center;padding:0 12px;border-radius:13px;background:linear-gradient(120deg,#e8f5f5,#f4eef9);border:1px solid #d7e7e8"><b style="font-size:13px;color:#315e68">Yerleştirme Önceliği</b></div>',unsafe_allow_html=True)
         ordered=selected+[g for g in groups if g not in selected]
-        with content:
-            for col,group in zip(st.columns(len(ordered),gap='small'),ordered):
-                rank=str(selected.index(group)+1) if group in selected else '○'
-                if col.button(rank+' · '+GROUP_LABELS.get(group,group),key='priority_add_'+group,type='primary' if group in selected else 'secondary',use_container_width=True,help='Seçimi kaldırmak veya sıranın sonuna eklemek için tıkla'):
-                    st.session_state['plan_group_priority']=([g for g in selected if g!=group] if group in selected else selected+[group]);st.rerun()
+        for col,group in zip(actions,ordered):
+            rank=str(selected.index(group)+1) if group in selected else '○'
+            if col.button(rank+' · '+GROUP_LABELS.get(group,group),key='priority_add_'+group,type='primary' if group in selected else 'secondary',use_container_width=True,help='Seçimi kaldırmak veya sıranın sonuna eklemek için tıkla'):
+                st.session_state['plan_group_priority']=([g for g in selected if g!=group] if group in selected else selected+[group]);st.rerun()
     if len(selected)<len(groups):st.info('Plan oluşturmadan önce tüm grupları sıraya ekleyin.')
 
 

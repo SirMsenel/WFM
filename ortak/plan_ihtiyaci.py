@@ -37,6 +37,7 @@ def demand(state):
         if deduction.any():
             result['Aktarılan kişi'] = deduction.astype(int)
             result['Toplam brüt ihtiyaç'] = result['Planlanan Agent']
+            if 'Net Agent' in result:result['Toplam net ihtiyaç']=result['Net Agent']
         result['Planlanan Agent']=(pd.to_numeric(result['Planlanan Agent'],errors='coerce').fillna(0)-deduction).clip(lower=0)
         if 'Net Agent' in result:
             net=(pd.to_numeric(result['Net Agent'],errors='coerce').fillna(0)-deduction).clip(lower=0)

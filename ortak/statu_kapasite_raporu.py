@@ -187,7 +187,7 @@ def render_approval_capacity(rights,items,openings,start,end,key,plan=(),coverag
         local=coverage[pd.to_datetime(coverage.Tarih).dt.normalize()==day].set_index('Slot')
         transferred=local['Aktarılan kişi'].reindex(range(1,49),fill_value=0).to_numpy()
         staffing=staffing.add(transferred,axis=0)
-    table=staffing.join(table)
+    table=staffing.drop(columns=["Hatta kalan en az kişi"]).join(table)
     table.index=[f'{t:%H:%M}–{t+pd.Timedelta(minutes=30):%H:%M}' for t in table.index];table.index.name='Saat aralığı'
     styled=table.style.format('{:.0f}').background_gradient(subset=['Yemek kullanan kişi'],cmap='BuGn').background_gradient(subset=['Mola kullanan kişi'],cmap='Purples').background_gradient(subset=['Açık koçluk kontenjanı'],cmap='Greens')
     st.dataframe(styled,use_container_width=True,height=430)

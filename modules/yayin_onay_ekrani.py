@@ -38,6 +38,7 @@ def render():
             col.markdown('<div style="border:1px solid #b9e2d4;background:#eaf8f1;border-radius:15px;padding:16px"><b>✓ '+escape(v.get('name') or v.get('as') or v['actor'])+'</b><div style="font-size:12px;margin-top:10px">'+escape(v['at'][:16].replace('T',' '))+'</div></div>',unsafe_allow_html=True)
     else:st.caption('Henüz onay veren yok.')
     if item['status']=='Yayınlandı':st.success('Vardiya otomatik yayınlandı. Tüm Vardiyalar ekranından inceleyebilirsin.')
+    if item['status']=='Reddedildi':st.warning('Planı yeniden düzenleyip onaya gönderin. '+item.get('reject_reason',''))
     if item['status']!='Bekliyor':return
     if s['profile'].get('position') not in {'wfm','planning_manager'}:st.info('Bu hesap bu aşamada yalnızca görüntüleyebilir.');return
     from ortak.donem_kilitleri import render_guard
@@ -47,7 +48,7 @@ def render():
     fresh=is_current(s,item)
     if not fresh:st.warning('Bu taslak kontrol edildikten sonra kaynaklar değişmiş. Reddedip güncel planı yeniden oluşturun.')
     reason=st.text_input('Ret gerekçesi',key='approval_reason');a,b=st.columns(2)
-    if a.button('Onayları Tamamlanan Planı Yayınla' if ready(item) else 'İnceledim ve Yayına Onay Veriyorum',key='approval_yes',disabled=not (fresh and allowed)):
+    if a.button('Onayları Tamamlanan Planı Yayınla' if ready(item) else 'İnceledim ve Yayına Onay Veriyorum',key='approval_yes',disabled=not (fresh and allowed) or (s['profile'].get('position')=='planning_manager' and item['rate']<=5)):
         try:
             completed=vote(s,ident);s['approval_notice']='Plan yayınlandı.' if completed else 'Onay kaydedildi; diğer onaylar bekleniyor.';st.rerun()
         except ValueError as e:st.error(str(e))

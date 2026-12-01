@@ -212,8 +212,13 @@ def render():
                 else:view=table
                 st.dataframe(view.drop(columns=['Slot','Haftanın günü'],errors='ignore').rename(columns={'Shrinkage (%)':'Önerilen toplam kayıp (%)','Çalışma kişi-saat':'Toplam vardiya süresi (saat)','Statü kişi-saat':'Statülere ayrılan süre (saat)'}).style.format(precision=2,na_rep='Çalışma yok'),hide_index=True,use_container_width=True)
                 st.caption('Öneri yalnızca kayıtlı statü kullanımını kapsar. Eğitim, devamsızlık ve benzeri dış kayıplar kurum verisiyle ayrıca eklenmelidir. Öneriyi aşağıdaki yarım saatlik kurallara aktarabilir, sonra istediğin dilimi elle değiştirebilirsin.')
-                if st.button('Öneriyi Dilim Oranlarına Aktar',disabled=overall is None,key='shrinkage_adopt'):
-                    st.session_state['slot_shrinkage']=[{'start_slot':int(r['Slot']),'end_slot':int(r['Slot']),'rate':min(.95,float(r['Shrinkage (%)'])/100),**({'weekdays':[int(r['Haftanın günü'])]} if 'Haftanın günü' in r else {})} for r in table.to_dict('records') if pd.notna(r['Shrinkage (%)'])];st.session_state.pop('slot_loss_editor_scope',None)
+                use_all=st.checkbox('Tüm önerileri seç',True)
+                eligible=table.dropna(subset=['Shrinkage (%)'])
+                if not use_all:
+                    indices=st.multiselect('Aktarılacak gün ve dilimler',eligible.index,format_func=lambda i:f"{eligible.at[i,'Gün']} · {eligible.at[i,'Saat aralığı']}")
+                    eligible=eligible.loc[indices]
+                if st.button('Öneriyi Dilim Oranlarına Aktar',disabled=eligible.empty,key='shrinkage_adopt'):
+                    st.session_state['slot_shrinkage']=([] if use_all else list(st.session_state.get('slot_shrinkage',[])))+[{'start_slot':int(r['Slot']),'end_slot':int(r['Slot']),'rate':min(.95,float(r['Shrinkage (%)'])/100),**({'weekdays':[int(r['Haftanın günü'])]} if 'Haftanın günü' in r else {})} for r in eligible.to_dict('records') if pd.notna(r['Shrinkage (%)'])];st.session_state.pop('slot_loss_editor_scope',None)
                     st.session_state['staffing_shrinkage_mode']='Geçmiş öneri'
                     from ortak.calisma_alani_deposu import save_keys
                     save_keys(st.session_state);st.rerun()
@@ -232,6 +237,15 @@ def render():
             selected=sorted(set(rule.get('weekdays') or range(7)))
             return 'Tüm günler' if len(selected)==7 else ', '.join(day_names[i] for i in selected)
         table=pd.DataFrame([{'Başlangıç':clock(r['start_slot']-1),'Bitiş':clock(r['end_slot']),'Shrinkage (%)':r['rate']*100,'Gün kapsamı':scope_label(r)} for r in existing],columns=['Başlangıç','Bitiş','Shrinkage (%)','Gün kapsamı'])
+        if existing:
+            remove_all=st.checkbox('Tüm dilim kurallarını seç',key='loss_remove_all')
+            removal=list(range(len(existing))) if remove_all else st.multiselect('Çıkarılacak kurallar',range(len(existing)),format_func=lambda i:f"{scope_label(existing[i])} · {starts[existing[i]['start_slot']-1]}–{ends[existing[i]['end_slot']-1]}")
+            if st.button('Seçili kuralları çıkar',disabled=not removal):
+                st.session_state['slot_shrinkage']=[r for i,r in enumerate(existing) if i not in removal]
+                st.session_state.pop('slot_loss_editor_scope',None)
+                if not st.session_state['slot_shrinkage']:st.session_state['staffing_shrinkage_mode']='Genel oran'
+                from ortak.calisma_alani_deposu import save_keys
+                save_keys(st.session_state);st.rerun()
         if existing:
             avg=sum(float(r.get('rate',0)) for r in existing)/len(existing)*100
             covered=set().union(*(set(r.get('weekdays') or range(7)) for r in existing))

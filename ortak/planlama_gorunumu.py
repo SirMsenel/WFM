@@ -27,7 +27,7 @@ def _ring(column,label,value,portion,color,note=''):
         from html import escape
         portion=max(0.,min(1.,portion))
         degree=round(portion*360,1)
-        st.markdown(f'<div style="min-height:226px;padding:15px 11px;border:1px solid {color}2f;border-radius:18px;background:linear-gradient(145deg,{color}0c,#fff);text-align:center"><div style="font-weight:750;font-size:13px;min-height:38px;display:flex;align-items:center;justify-content:center;color:#315363">{escape(label)}</div><div style="width:118px;height:118px;margin:6px auto 10px;border-radius:50%;background:conic-gradient({color} 0deg {degree}deg,#e9eef2 {degree}deg 360deg);display:grid;place-items:center"><div style="width:86px;height:86px;border-radius:50%;background:#fff;display:grid;place-items:center;padding:5px;font-size:17px;font-weight:800;color:#294b5b">{escape(str(value))}</div></div><div style="font-size:11px;color:#71828b;min-height:32px">{escape(note)}</div></div>',unsafe_allow_html=True)
+        st.markdown(f'<div style="height:226px;box-sizing:border-box;font-family:inherit;padding:15px 11px;border:1px solid {color}2f;border-radius:18px;background:linear-gradient(145deg,{color}0c,#fff);text-align:center"><div style="font-weight:650;font-size:14px;min-height:38px;display:flex;align-items:center;justify-content:center;color:#315363">{escape(label)}</div><div style="width:118px;height:118px;margin:6px auto 10px;border-radius:50%;background:conic-gradient({color} 0deg {degree}deg,#e9eef2 {degree}deg 360deg);display:grid;place-items:center"><div style="width:86px;height:86px;border-radius:50%;background:#fff;display:grid;place-items:center;padding:5px;font-size:17px;font-weight:800;color:#294b5b">{escape(str(value))}</div></div><div style="font-size:11px;color:#71828b;min-height:32px">{escape(note)}</div></div>',unsafe_allow_html=True)
 
 
 def coverage_metrics(coverage):
@@ -47,7 +47,10 @@ def coverage_metrics(coverage):
 def coverage_summary(result,title='Yerleştirmelerin İhtiyaca Etkisi'):
     coverage=result['coverage']
     if 'Sayaca Dahil' in coverage:coverage=coverage[coverage['Sayaca Dahil']]
-    metrics=coverage_metrics(coverage)
+    summary=coverage
+    if 'Aktarılan kişi' in coverage and 'Toplam brüt ihtiyaç' in coverage:
+        summary=coverage.assign(Atanan=coverage['Atanan']+coverage['Aktarılan kişi'],İhtiyaç=coverage['Toplam brüt ihtiyaç'])
+    metrics=coverage_metrics(summary)
     needed,served,left,excess=metrics['needed'],metrics['served'],metrics['left'],metrics['excess']
     missing=metrics['missing'];slots=metrics['missing_slots'];excess_slots=metrics['excess_slots'];covered_slots=metrics['covered_slots'];total=metrics['total_slots'];rate=metrics['rate']
     st.markdown('### '+title)
@@ -159,7 +162,15 @@ def roster_summary(result,title='Grup Bazlı Plan Özeti'):
     st.markdown('### '+title)
     work=[r for r in rows if bounds(r) is not None];totals={'Toplam personel':len({str(r['employee_id']) for r in rows}),'OFF':sum(r.get('shift_code')=='OFF' for r in rows),'Gece':sum(r.get('shift_code')=='GECE' for r in rows),'Yıllık izin':sum(r.get('shift_code')=='YILLIK_IZIN' for r in rows),'Rapor':sum(r.get('shift_code')=='RAPOR' for r in rows)}
     from ortak.modern_kartlar import metric_cards
-    metric_cards([(label,totals[label]) for label in ['Toplam personel','OFF','Gece','Yıllık izin','Rapor']])
+    from ortak.modern_kartlar import breakdown_cards
+    cards=[]
+    for label,code in [('Toplam personel',None),('OFF','OFF'),('Gece','GECE'),('Yıllık izin','YILLIK_IZIN'),('Rapor','RAPOR')]:
+        details=[]
+        for group,name in WORK_LABELS.items():
+            subset=[r for r in rows if people.get(str(r['employee_id']),{}).get('work_type',r.get('group'))==group]
+            details.append((name,len({r['employee_id'] for r in subset}) if code is None else sum(r['shift_code']==code for r in subset)))
+        cards.append((label,totals[label],details))
+    breakdown_cards(cards)
     from ortak.cagri_tahmin_servisi import DAY_NAMES
     table=[]
     for raw_day in sorted({str(r.get('date'))[:10] for r in rows if r.get('date')}):

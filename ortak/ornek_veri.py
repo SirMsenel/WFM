@@ -53,7 +53,7 @@ def ensure_demo(path=DEFAULT_DB, today=None,people=None):
     all_staff=people if people is not None else employees()
     agents=[e for e in all_staff if e['position']=='agent']
     academy=[e for e in agents if e['work_type']=='akademi']
-    next_week=today+timedelta(days=(7-today.weekday()))
+    next_week=min(today+timedelta(days=(7-today.weekday())),date(2026,11,16))
     term=f"{today.year}-{'Güz' if today.month>=8 else 'Bahar'}"
     schedules,exams={},{}
     for i,e in enumerate(academy[:12]):
@@ -62,7 +62,7 @@ def ensure_demo(path=DEFAULT_DB, today=None,people=None):
                                       'Çarşamba':['','','','','',''],'Perşembe':['','','Bölüm dersi','','',''],
                                       'Cuma':['','','','','',''],'Cumartesi':['','','','','',''],'Pazar':['','','','','','']}}
         if i<4:
-            exams[e['username']]={f'{today.year}-Sinav':{'Tarih':[str(next_week+timedelta(days=i))],
+            exams[e['username']]={f'{today.year}-Sinav':{'Tarih':[str(next_week+timedelta(days=i-7))],
                                                         'Saat':['10:00'],'Bitiş':['12:00'],'Ders':['Dönem sınavı'],'Sınav Türü':['Vize'],'Not':['Örnek sınav bildirimi']}}
     fixed=[]
     # Rotate people through existing night assignments; each person gets at most
@@ -75,13 +75,13 @@ def ensure_demo(path=DEFAULT_DB, today=None,people=None):
             if not pool:continue
             for offset in range(count):
                 e=pool[(day_i*count+offset)%len(pool)]
-                d=str(next_week+timedelta(days=day_i))
+                d=str(next_week+timedelta(days=day_i-7))
                 fixed.append({'id':f'DEMO-N-{day_i}-{lang}-{offset}','employee_id':str(e['employee_id']),
                               'full_name':e['full_name'],'start_date':d,'end_date':d,'shift_code':'GECE',
                               'start':default_shift_rules()['general']['night_window_start'],'end':default_shift_rules()['general']['night_window_end'],'note':'Hazır demo gece kaydı'})
     for i,e in enumerate([e for e in agents if e['work_type']=='fulltime'][:3]):
         fixed.append({'id':f'DEMO-L-{i}','employee_id':str(e['employee_id']),'full_name':e['full_name'],
-                      'start_date':str(next_week),'end_date':str(next_week+timedelta(days=2)),
+                      'start_date':str(next_week-timedelta(days=7)),'end_date':str(next_week-timedelta(days=5)),
                       'shift_code':'YILLIK_IZIN','start':None,'end':None,'note':'Hazır demo yıllık izin kaydı'})
     published=[]
     for e in agents:
@@ -103,8 +103,8 @@ def ensure_demo(path=DEFAULT_DB, today=None,people=None):
             typ='Genel Talep'
         status,queue=[('Beklemede','TL'),('Planlamaya İletildi','WFM'),('Uygulandı','Closed'),('Reddedildi','Closed')][i%4]
         rid=f'DEMO-REQ-{i+1:03d}'
-        d=str(next_week+timedelta(days=i%5))
-        created=(datetime.combine(today-timedelta(days=3),datetime.min.time())+timedelta(hours=9,minutes=i)).isoformat()
+        d=str(next_week+timedelta(days=i%7+(7 if i in (12,13) else 0)))
+        created=(datetime.combine(min(today,date(2026,11,15))-timedelta(days=3),datetime.min.time())+timedelta(hours=9,minutes=i)).isoformat()
         events=[{'at':created,'actor':e['username'],'actor_name':e['full_name'],'action':'Talep oluşturuldu','from':'—','to':'Beklemede','note':'Hazır demo kaydı'}]
         if queue!='TL':
             events.append({'at':created,'actor':'demo-tl','actor_name':e['team_lead'],'action':'Takım lideri onayladı ve planlamaya iletti','from':'Beklemede','to':'Planlamaya İletildi','note':'Uygunluk kontrolü için planlamaya iletildi.'})
@@ -210,6 +210,58 @@ def trim_demo_history_to_completed_week(path=DEFAULT_DB, today=None):
     return changed
 
 
+def align_demo_fixtures(path):
+    """Eski hazır kayıtları taşırken kullanıcı kaynaklı vardiyaları koru."""
+    with connect(path) as db:
+        if not db.execute("SELECT 1 FROM metadata WHERE key='synthetic' AND value='true'").fetchone():return
+        if db.execute("SELECT 1 FROM metadata WHERE key='november_fixture_dates'").fetchone():return
+        for key in ('fixed_shift_records','published_shift_plan'):
+            record=db.execute('SELECT payload FROM work_state WHERE key=?',(key,)).fetchone()
+            if record:
+                rows=loads(record[0])
+                keep=[r for r in rows if not ((r.get('source')=='demo' or str(r.get('id','')).startswith(('DEMO-N-','DEMO-L-'))) and str(r.get('date') or r.get('end_date'))>'2026-11-15')]
+                if len(keep)!=len(rows):db.execute('UPDATE work_state SET payload=? WHERE key=?',(dumps(keep),key))
+        for ident,version,raw in db.execute("SELECT id,version,payload FROM requests WHERE id LIKE 'DEMO-REQ-%' AND version=1").fetchall():
+            item=loads(raw);i=int(ident.rsplit('-',1)[1])-1
+            if item.get('queue') in ('TL','WFM'):
+                day=date(2026,11,16)+timedelta(days=i%7+(7 if i in (12,13) else 0))
+            else:day=date(2026,11,9)+timedelta(days=i%7)
+            item.update(start_date=str(day),end_date=str(day))
+            db.execute('UPDATE requests SET payload=? WHERE id=?',(dumps(item),ident))
+        tables={r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        if 'daily_forecasts' in tables:
+            generated=set()
+            for ident,raw in db.execute("SELECT id,payload FROM daily_forecasts WHERE end>'2026-11-15'").fetchall():
+                obj=loads(raw)
+                if obj.get('actor') not in ('demo-generator','system'):continue
+                if not (obj.get('meta',{}).get('synthetic') or obj.get('meta',{}).get('training_context')):continue
+                generated.add(ident)
+                db.execute('DELETE FROM daily_forecasts WHERE id=?',(ident,))
+            if 'forecast_runs' in tables:
+                for ident,raw in db.execute("SELECT id,metadata FROM forecast_runs WHERE end>'2026-11-15'").fetchall():
+                    meta=loads(raw).get('forecast',{})
+                    if meta.get('daily_record_id') in generated or meta.get('synthetic'):
+                        db.execute('DELETE FROM forecast_slots WHERE run_id=?',(ident,))
+                        db.execute('DELETE FROM forecast_runs WHERE id=?',(ident,))
+            options=db.execute("SELECT payload FROM work_state WHERE key='cf_forecast_options'").fetchone()
+            if options:
+                keep=[opt for opt in loads(options[0]) if opt.get('daily_record_id') not in generated]
+                db.execute("UPDATE work_state SET payload=? WHERE key='cf_forecast_options'",(dumps(keep),))
+            meta=db.execute("SELECT payload FROM work_state WHERE key='sp_forecast_meta'").fetchone()
+            if meta and loads(meta[0]).get('daily_record_id') in generated:
+                db.execute("DELETE FROM work_state WHERE key IN ('sp_forecast_meta','sp_forecast_df','sp_staffing_result_df','demo_initial_staffing_done')")
+        exams=db.execute("SELECT payload FROM work_state WHERE key='acad_exam_calendar'").fetchone()
+        if exams:
+            records=loads(exams[0]);changed=False
+            for terms in records.values():
+                for table in terms.values():
+                    for i,(when,note) in enumerate(zip(table.get('Tarih',[]),table.get('Not',[]))):
+                        if str(when)>'2026-11-15' and note=='Örnek sınav bildirimi':
+                            table['Tarih'][i]=str(date(2026,11,9)+timedelta(days=pd.Timestamp(when).weekday()));changed=True
+            if changed:db.execute("UPDATE work_state SET payload=? WHERE key='acad_exam_calendar'",(dumps(records),))
+        db.execute("INSERT INTO metadata VALUES('november_fixture_dates','1')")
+
+
 def load_demo_history(state, interval=False, path=DEFAULT_DB):
     from ortak.calisma_modu import demo_enabled
     source='Hazır Demo Veritabanı' if demo_enabled() else 'Çağrı Veritabanı'
@@ -241,6 +293,7 @@ def bootstrap(state, path=DEFAULT_DB):
         effective_today=demo_today(state)
         from ortak.personel_deposu import list_people
         ensure_demo(path,effective_today,list_people(state))
+        align_demo_fixtures(path)
         trim_demo_history_to_completed_week(path,effective_today)
         extend_demo_history_to_today(path,effective_today)
     else:init_db(path)
@@ -315,7 +368,7 @@ def bootstrap(state, path=DEFAULT_DB):
         state.update(demo_model_snapshot(cached_calls(str(path))))
         if not state.get('cf_forecast_options'):
             ctx=state['plan_ctx']
-            forecast_candidates(state,ctx['start'],ctx['end'])
+            forecast_candidates(state,historical_end(effective_today)-timedelta(days=6),historical_end(effective_today))
     if state.get('cf_forecast_options') and state.get('sp_forecast_df') is None:
         from ortak.cagri_tahmin_servisi import activate_forecast
         first=state['cf_forecast_options'][0]

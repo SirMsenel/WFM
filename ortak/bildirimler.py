@@ -26,6 +26,8 @@ def items(state):
         if role in {'wfm','planning_manager','moderator'} and 'plan_approvals' in tables:
             for row in db.execute('SELECT status,payload FROM plan_approvals ORDER BY rowid DESC LIMIT 80'):
                 p=loads(row['payload']);count=len(p.get('votes',[]));manager=bool(p.get('manager'));period=p['result']['period'];add('APR-'+p['id']+'-'+str(count)+'-'+str(manager)+'-'+row['status'],'Plan yayını · '+row['status'],f"{period['start']} – {period['end']} · Planlama onayı {count}/2 · Yönetici {'onayladı' if manager else 'bekleniyor' if p['rate']>5 else 'gerekmiyor'}",p.get('created_at',''),'Yayın onayı')
+                if row['status']=='Reddedildi' and role=='wfm':
+                    add('REPLAN-'+p['id'],'Yeniden planlama gerekiyor',p.get('reject_reason') or 'Taslağı inceleyip yeniden onaya gönderin.',p.get('created_at',''),'Yayın onayı')
         if 'publication_batches' in tables:
             for row in db.execute("SELECT payload,created_at FROM publication_batches WHERE status='active' ORDER BY rowid DESC LIMIT 40"):
                 p=loads(row['payload']);own=any(str(r['employee_id'])==eid for r in p.get('rows',[]))

@@ -222,9 +222,11 @@ def vote(state,ident,approve=True,reason=''):
         db.execute('BEGIN IMMEDIATE');row=db.execute('SELECT * FROM plan_approvals WHERE id=?',(ident,)).fetchone()
         if not row or row['status']!='Bekliyor':raise ValueError('Onay bekleyen plan bulunamadı.')
         item=loads(row['payload'])
+        if approve and role=='planning_manager' and item['rate']<=5:raise ValueError('Bu plan için yönetici onayı gerekmiyor.')
         if not approve:
             if not reason.strip():raise ValueError('Ret gerekçesi gerekli.')
-            db.execute("UPDATE plan_approvals SET status='Reddedildi' WHERE id=?",(ident,));append_audit(db,'Plan yayını reddedildi',profile,{'id':ident,'reason':reason});return False
+            item['reject_reason']=reason.strip()
+            db.execute("UPDATE plan_approvals SET status='Reddedildi',payload=? WHERE id=?",(dumps(item),ident));append_audit(db,'Plan yayını reddedildi',profile,{'id':ident,'reason':reason});return False
         if not approval_is_current(state,item,db):
             raise ValueError('Taslak güncel değil. Kaynaklar değişti; bu taslağı reddedip güncel planı yeniden oluşturun.')
         from ortak.donem_kilitleri import assert_transaction_can_plan

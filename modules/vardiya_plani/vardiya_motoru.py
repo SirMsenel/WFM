@@ -315,7 +315,36 @@ def generate_plan(employees, demand, rules, group_order, start, end, fixed=(),
         quota=night_rules.get(night_rules.get('mode','normal'),{})
         allowed=set(night_rules.get('allowed_work_types',[]))
         night_start=general.get('night_window_start','00:00');night_end=general.get('night_window_end','08:00')
-        for day in days:
+        hard_blocks=night_rules.get('weekly_pattern_enabled') and night_rules.get('weekly_pattern_hard')
+        if hard_blocks:
+            for monday in sorted({day-timedelta(days=day.weekday()) for day in days}):
+                week=[day for day in days if monday<=day<monday+timedelta(days=7)]
+                for weekdays in ({0,1,2},{3,4,5,6}):
+                    block=[d for d in week if d.weekday() in weekdays]
+                    if not block:continue
+                    for language,target in quota.items():
+                        if languages is not None and not languages.get(language,True):continue
+                        entries=[(eid,p) for eid,p in staff.items() if eid not in auto_excluded_ids and p.get('language','tr')==language and p.get('work_type') in allowed and groups.get(p.get('work_type'),{}).get('night_allowed') and night_pattern_days(eid)==weekdays]
+                        for eid,p in entries:
+                            existing={str(r['date']):r for r in by_employee[eid]}
+                            proposed=[]
+                            for d in block:
+                                prior=existing.get(str(d))
+                                if prior and prior.get('shift_code')=='GECE':continue
+                                present=sum(r['shift_code']=='GECE' and str(r['date'])==str(d) and staff.get(str(r['employee_id']),{}).get('language')==language for r in plan)
+                                if prior or present>=int(target or 0):break
+                                row=dict(employee_id=eid,date=str(d),group=p['work_type'],shift_code='GECE',start=night_start,end=night_end,source='auto_night',note='Haftalık gece bloğu')
+                                if any(not x.startswith('Soft kural:') for x in violations(row,by_employee[eid]+proposed)):break
+                                proposed.append(row)
+                            else:
+                                if any(str(d) in existing and bounds(existing[str(d)]) for d in week if d not in block):continue
+                                for r in proposed:
+                                    plan.append(r);by_employee[eid].append(r);occupied.add((eid,date.fromisoformat(r['date'])));covered[indices(bounds(r))]+=1
+                                for d in week:
+                                    if d not in block and (eid,d) not in occupied:
+                                        off=dict(employee_id=eid,date=str(d),group=p['work_type'],shift_code='OFF',start=None,end=None,source='auto',note='Haftalık gece bloğu')
+                                        plan.append(off);by_employee[eid].append(off);occupied.add((eid,d))
+        for day in ([] if hard_blocks else days):
             for language,needed in quota.items():
                 needed=int(needed or 0)
                 if not needed or languages is not None and not languages.get(language,True):
@@ -388,7 +417,9 @@ def generate_plan(employees, demand, rules, group_order, start, end, fixed=(),
         off_days = reserved_off[group]
         if recover and not off_days:
             continue
-        for day in days:
+        recovery_load=outstanding_load() if recover else None
+        day_order=sorted(days,key=lambda d:-recovery_load.get(d,0)) if recovery_load else days
+        for day in day_order:
             potential_start=np.datetime64(datetime.combine(day,time()),'m')
             potential_end=np.datetime64(datetime.combine(day,time())+timedelta(minutes=_limit(general.get('global_latest_end','03:00'))),'m')
             potential_ix=np.flatnonzero((stamp>=potential_start)&(stamp<potential_end)&effective)
@@ -452,7 +483,8 @@ def generate_plan(employees, demand, rules, group_order, start, end, fixed=(),
                             early_needed=group=='fulltime' and day.weekday()<5 and begin==420 and boost.get('weekday_0700_fulltime_extra_enabled') and sum(r['date']==day.isoformat() and r.get('group')=='fulltime' and r.get('start')=='07:00' for r in plan)<int(boost.get('weekday_0700_fulltime_extra_count',0))
                             # Eşit kazanımlı Türkçe vardiyalarda günün iki ucunu sırayla kullan.
                             first_seats=int(np.count_nonzero((covered[active_ix]==0)&(required[active_ix]>0))) if prioritize_first_seat else 0
-                            score = (first_seats,gain+len(stamp) if early_needed else gain, -excess, int(daytime), begin if prefer_late else -begin)
+                            severity=float(np.minimum(1,(required[active_ix]-covered[active_ix]).clip(min=0)/np.maximum(1,required[active_ix])).sum()) if gap_overstaff_limit is not None else 0.
+                            score = (first_seats,gain+len(stamp) if early_needed else gain, severity, -excess, int(daytime), begin if prefer_late else -begin)
                             candidates.append((score, row, ix))
                     ranked=sorted(candidates,key=lambda item:item[0],reverse=True)
                 for score, template, ix in ranked:

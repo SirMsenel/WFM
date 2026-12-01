@@ -60,6 +60,22 @@ def suggestions(state,day,start_slot,end_slot,source_mode='Her ikisi',allowed_gr
 
 def render_actions(state,result,key):
     import streamlit as st
+    from modules.vardiya_plani.taslak_aksiyonlari import preview_draft_edit,apply_draft_edit
+    ctx=state.get('plan_ctx',{})
+    applied=state.setdefault(key+'_applied_'+str(ctx.get('start'))+'_'+str(ctx.get('end')), {})
+    for ident,(before,after) in list(applied.items()):
+        current=next((r for r in state.get('draft_shift_plan',[]) if str(r['employee_id'])==str(after['employee_id']) and str(r['date'])==str(after['date'])),None)
+        if current!=after:
+            applied.pop(ident);continue
+        label,button=st.columns([4,1])
+        label.write(f"{after.get('full_name') or after['employee_id']} · {after['date']} · {after['start']}–{after['end']}")
+        if button.button('Kaldır',key=key+'_remove_'+ident):
+            restored=before or dict(after,source='auto',shift_code='OFF',start=None,end=None,note='')
+            checked,hard,soft=preview_draft_edit(state,restored)
+            if hard:st.warning('Önceki vardiya güncel kurallarla çakışıyor. Taslak takviminde düzenleyin.')
+            else:
+                apply_draft_edit(state,restored,(),checked)
+                applied.pop(ident);state.pop(key+'_action_result',None);st.rerun()
     missing=result['coverage'];missing=missing[missing.Eksik>0]
     if missing.empty:return
     draft=key=='draft_action_gaps'
@@ -131,23 +147,20 @@ def render_actions(state,result,key):
             return
         rows=[{'Personel':p['person']['full_name'],'Sicil':p['person'].get('sicil_no',p['row']['employee_id']),'Kullanıcı adı':p['person'].get('username'),'Grup':WORK_LABELS.get(p['person'].get('work_type'),p['person'].get('work_type','—')),'Aksiyon':p['kind'],'Yeni saat':p['row']['start']+'–'+p['row']['end'],'Kapatılacak personel-saat':p['gain'],'Kural':p['rule_status']} for p in options]
         from html import escape
+        reason=st.text_input('Aksiyon gerekçesi',value='Seçili saat aralığındaki açığı kapatmak',key=key+'_action_reason')
         with (st.container() if draft else cards):
             for offset in range(0,len(rows),3):
-                for col,row in zip(st.columns(3),rows[offset:offset+3]):
+                for index,(col,row) in enumerate(zip(st.columns(3),rows[offset:offset+3]),start=offset):
                     status_color='#2f8d69' if row['Kural']=='Kurallara uygun' else '#c2763d'
                     col.markdown('<div style="min-height:112px;background:#f5f9fb;border:1px solid #d5e5ec;border-radius:17px;padding:12px;margin:4px 0"><div style="display:flex;justify-content:space-between;gap:8px"><b>'+escape(row['Personel'])+'</b><span style="font-size:11px;background:#dcecf2;color:#315f73;padding:4px 7px;border-radius:8px">'+escape(row['Grup'])+'</span></div><div style="font-size:23px;color:#277e91;margin:12px 0">'+escape(row['Yeni saat'])+'</div><div style="display:inline-block;padding:4px 8px;border-radius:999px;background:'+status_color+'18;color:'+status_color+';font-size:11px;font-weight:750">'+escape(row['Kural'])+'</div><div style="margin-top:9px"><small>'+escape(row['Aksiyon'])+f" · {row['Kapatılacak personel-saat']:.1f} kişi-saat açık azalır</small></div></div>",unsafe_allow_html=True)
-        choice=st.selectbox('Uygulanacak öneri',list(range(len(options))),format_func=lambda i:rows[i]['Personel']+' · '+rows[i]['Yeni saat'],key=key+'_action_pick')
-        reason=st.text_input('Aksiyon gerekçesi',key=key+'_action_reason')
-        selected_option=options[choice]
-        if selected_option['violations']:
-            st.warning('Bu öneri mevcut kuralların dışındadır: '+' · '.join(sorted({str(item.get('Sorun')) for item in selected_option['violations']})))
-            override=st.checkbox('Kural dışı öneriyi planlama sorumluluğuyla uygulamayı onaylıyorum',key=key+'_action_override')
-        else:override=True
-        if st.button('Öneriyi Taslağa Uygula',disabled=not reason.strip() or not override,key=key+'_action_apply'):
-            row={**options[choice]['row'],'source':'manual_single','note':reason}
-            try:
-                from modules.vardiya_plani.taslak_aksiyonlari import preview_draft_edit,apply_draft_edit
-                checked,hard,soft=preview_draft_edit(state,row)
-                if (hard or soft) and not override:raise ValueError('Kural uyarıları onaylanmadan öneri uygulanamaz.')
-                apply_draft_edit(state,row,(),checked,bool(hard),bool(soft));state.pop(cachekey,None);st.success('Öneri aynı taslağa uygulandı; açık ve kural sonuçları yenilendi.');st.rerun()
-            except ValueError as exc:st.error(str(exc))
+                    option=options[index];new=dict(option['row'],source='manual_single',note=reason)
+                    ident=f"{new['employee_id']}_{new['date']}_{new['start']}_{new['end']}"
+                    override=col.checkbox('Kural uyarılarını kabul et',key=key+'_override_'+ident) if option['violations'] else False
+                    if col.button('Uygula',key=key+'_apply_'+ident,disabled=not reason.strip() or (bool(option['violations']) and not override)):
+                        try:
+                            checked,hard,soft=preview_draft_edit(state,new)
+                            if (hard or soft) and not override:raise ValueError('Güncel kural uyarılarını kontrol edip onaylayın.')
+                            before=next((r for r in state.get('draft_shift_plan',[]) if str(r['employee_id'])==str(new['employee_id']) and str(r['date'])==str(new['date'])),option['before'])
+                            apply_draft_edit(state,new,(),checked,bool(hard),bool(soft))
+                            applied[ident]=(before,new);state.pop(cachekey,None);st.rerun()
+                        except ValueError as exc:col.warning(str(exc))
