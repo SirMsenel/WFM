@@ -142,7 +142,12 @@ def render():
     if start is None or end is None:st.warning('Başlangıç ve bitiş tarihlerini seçin.');return
     if end<start:st.error('Bitiş tarihi başlangıçtan önce olamaz.');return
     forecast_df=forecast_df[pd.to_datetime(forecast_df.tarih).dt.date.between(start,end)].copy()
-    if 'Tarih' in ratio_df:ratio_df=ratio_df.sort_values('Tarih').drop(columns='Tarih').drop_duplicates(['Gün','Slot'],keep='last')
+    if 'Tarih' in ratio_df:
+        # Profil seçilen tüm tarihleri kapsıyorsa her gün kendi tarihli dağılımıyla hesaplanır;
+        # kapsamıyorsa gün adına göre son haftanın dağılımı kullanılır.
+        profile_dates=set(pd.to_datetime(ratio_df.Tarih).dt.normalize())
+        if not set(pd.to_datetime(forecast_df.tarih).dt.normalize())<=profile_dates or ratio_df.duplicated(['Tarih','Slot']).any():
+            ratio_df=ratio_df.sort_values('Tarih').drop(columns='Tarih').drop_duplicates(['Gün','Slot'],keep='last')
 
     if forecast_df.empty or ratio_df.empty:
         st.error("Tahmin veya oran profili boş.")

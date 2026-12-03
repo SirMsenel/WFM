@@ -5,6 +5,8 @@ import streamlit as st
 
 # ---------------- Page Config ----------------
 st.set_page_config(page_title="WFM", layout="wide")
+from ortak.arayuz_tasarimi import apply_tr_locale
+apply_tr_locale()
 
 # ---------------- Login Screen ----------------
 from modules.kimlik.giris_ekrani import require_login

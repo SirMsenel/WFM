@@ -4,10 +4,20 @@ import streamlit as st
 from ortak.interval_dengeleme import rebalance_profile
 
 
+def _edit_key(profile):
+    return 'interval_edit_'+hashlib.sha1(profile.to_json(date_format='iso').encode()).hexdigest()[:12]
+
+
+def current_distribution(profile):
+    """Ekranda açılmamış bir haftanın elle düzenlenmiş son halini döndürür."""
+    cache=st.session_state.get(_edit_key(profile),{'frame':profile,'pins':[]})
+    return cache['frame'],{'manual_adjusted':bool(cache['pins']),'pinned_cells':cache['pins']}
+
+
 def edit_distribution(profile):
     from modules.mesai_plani.interval_dagilimi import matrix_table
-    state=st.session_state;signature=hashlib.sha1(profile.to_json(date_format='iso').encode()).hexdigest()[:12]
-    key='interval_edit_'+signature;cache=state.get(key,{'frame':profile,'pins':[],'version':0})
+    state=st.session_state
+    key=_edit_key(profile);cache=state.get(key,{'frame':profile,'pins':[],'version':0})
     current=cache['frame'];matrix=matrix_table(current)
     with st.expander('Yarım saat paylarını elle düzenle'):
         st.caption('Değiştirdiğin hücreler sabitlenir. Artış önce 03:00–08:00 paylarından, yetmezse diğer serbest dilimlerden düşülür. Azalışın boşalttığı pay önce 03:00–08:00 dilimlerine eklenir. Her gün yine %100 olur.')

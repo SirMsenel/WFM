@@ -387,10 +387,8 @@ def render():
             if st.button("Elle Girilen Tahmini Kullan",key="sp_activate_manual"):
                 try:
                     activate_forecast(state,edited.drop(columns=['Gün']),{'model_name':'Elle girilen tahmin','horizon':f'{len(edited)} gün','start':str(dates[0]),'end':str(dates[1]),'created_at':pd.Timestamp.now().isoformat()})
-                    st.success("Elle girilen tahmin planlamaya alındı. Personel ihtiyacını yeniden hesaplayın.")
+                    st.success("Elle girilen tahmin planlamaya alındı.")
                 except ValueError as exc:
                     st.error(str(exc))
-    active = state.get('sp_forecast_meta',{})
-    st.info(f"Aktif planlama kaynağı: {active.get('model_name','Henüz seçilmedi')} · {active.get('start','—')} → {active.get('end','—')}")
     if state.get('sp_forecast_df') is not None:
         _render_analysis()

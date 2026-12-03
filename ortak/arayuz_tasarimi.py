@@ -21,7 +21,57 @@ div[data-testid="stSegmentedControl"]{padding:7px!important;background:#f4f8fa!i
 div[data-testid="stSegmentedControl"] button{border-radius:10px!important;font-size:13px!important;font-weight:650!important}
 div[data-testid="stExpander"]{border:1px solid #dce8ed!important;border-radius:15px!important;overflow:hidden!important}
 div[data-testid="stExpander"] summary{font-weight:700!important;color:#26596b!important}
-</style>'''
+/* Sol panel: daha dar, kompakt ve köşeli (kare/dikdörtgen) görünüm. */
+section[data-testid="stSidebar"]{width:232px!important;min-width:232px!important}
+section[data-testid="stSidebar"] [data-testid="stSidebarContent"]{padding:0!important}
+section[data-testid="stSidebar"] [data-testid="stSidebarUserContent"]{padding:.5rem .6rem 1rem!important}
+section[data-testid="stSidebar"] div.stButton>button>div{justify-content:flex-start!important;width:100%!important}
+section[data-testid="stSidebar"] [data-testid="stVerticalBlock"]{gap:.35rem!important}
+section[data-testid="stSidebar"] .sidebar-profile-card{border-radius:6px!important;padding:8px 10px!important;margin-bottom:6px!important;box-shadow:none!important}
+section[data-testid="stSidebar"] .sidebar-profile-top{gap:8px!important}
+section[data-testid="stSidebar"] .sidebar-avatar{width:32px!important;height:32px!important;min-width:32px!important;border-radius:4px!important;font-size:15px!important}
+section[data-testid="stSidebar"] .sidebar-user-name{font-size:13.5px!important;margin-bottom:1px!important}
+section[data-testid="stSidebar"] .sidebar-user-username{font-size:11.5px!important;margin-bottom:3px!important}
+section[data-testid="stSidebar"] .sidebar-role-badge{border-radius:3px!important;padding:1px 7px!important;font-size:10.5px!important}
+section[data-testid="stSidebar"] div.stButton>button{min-height:32px!important;padding:4px 10px!important;border-radius:4px!important;justify-content:flex-start!important;text-align:left!important}
+section[data-testid="stSidebar"] div.stButton>button p{font-size:13px!important}
+section[data-testid="stSidebar"] div.stButton>button:hover{transform:none!important}
+section[data-testid="stSidebar"] .active-menu-item{border-radius:4px!important;padding:0 10px!important;min-height:32px!important;display:flex!important;align-items:center!important;box-sizing:border-box!important;font-size:13px!important;line-height:1.2!important;margin:0!important}
+section[data-testid="stSidebar"] [data-testid="stMarkdownContainer"]:has(.active-menu-item){margin-bottom:0!important}
+section[data-testid="stSidebar"] div[data-testid="stExpander"]{border-radius:4px!important}
+section[data-testid="stSidebar"] div[data-testid="stExpander"] summary{padding:6px 10px!important;font-size:13px!important}
+section[data-testid="stSidebar"] .sidebar-divider{margin:4px 0 6px!important}
+section[data-testid="stSidebar"] .sidebar-menu-title{font-size:11px!important;margin:2px 0 2px 2px!important;line-height:1.4!important}
+section[data-testid="stSidebar"] [data-testid="stMarkdownContainer"]:has(.sidebar-menu-title),section[data-testid="stSidebar"] [data-testid="stMarkdownContainer"]:has(.sidebar-profile-card){margin-bottom:0!important}
+section[data-testid="stSidebar"] [data-testid="stSidebarHeader"]{height:2.25rem!important;min-height:0!important;padding-top:.4rem!important;padding-bottom:0!important}</style>'''
+TR_LOCALE_JS='''<script>
+(function(){
+  // Streamlit tarih seçicisi dili ve haftanın ilk gününü tarayıcı dilinden alır.
+  // Uygulama genelinde Türkçe ay/gün adları ve Pazartesi başlangıcı için tr-TR kullanılır.
+  const w=(window.parent&&window.parent!==window)?window.parent:window;
+  if(w.__wfmTrLocale)return;
+  w.__wfmTrLocale=true;
+  try{
+    Object.defineProperty(w.Navigator.prototype,'language',{get(){return 'tr-TR'},configurable:true});
+    Object.defineProperty(w.Navigator.prototype,'languages',{get(){return ['tr-TR','tr']},configurable:true});
+    w.document.documentElement.lang='tr';
+    w.dispatchEvent(new Event('languagechange'));
+  }catch(e){}
+})();
+</script>'''
+
+
+def apply_tr_locale():
+    """Tarih seçicilerini Türkçe ve Pazartesi başlangıçlı gösterir."""
+    import streamlit as st
+    from inspect import signature
+    if 'unsafe_allow_javascript' in signature(st.html).parameters:
+        st.html(TR_LOCALE_JS,unsafe_allow_javascript=True)
+    else:
+        from streamlit.components.v1 import html
+        html(TR_LOCALE_JS,height=0)
+
+
 LOGIN_CSS='''<style>
 .stApp{background:radial-gradient(ellipse at 20% 10%,#d7eff3 0%,transparent 50%),radial-gradient(ellipse at 85% 85%,#e9e5f8 0%,transparent 45%),#f7fafc!important}
 .login-title{font-size:32px!important;letter-spacing:-.7px;color:#14394a!important}

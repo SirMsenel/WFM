@@ -262,12 +262,30 @@ def matrix_table(profile):
     return table
 
 
+MAX_RANGE_DAYS=56
+
+
+def _week_label(week):
+    return f"{week:%d.%m.%Y} – {week+pd.Timedelta(days=6):%d.%m.%Y}"
+
+
+def _unique_profile_name(name,existing):
+    """Aynı isim varsa '(2)', '(3)' ... ekleyerek boş bir isim önerir."""
+    import re
+    base=re.sub(r'\s*\(\d+\)$','',name).strip() or name
+    n=2
+    while f'{base} ({n})' in existing:n+=1
+    return f'{base} ({n})'
+
+
 def render():
     from ortak.veri_onbellegi import cached_calls
     from ortak.calisma_alani_deposu import DEFAULT_DB,save_keys
     from ortak.interval_servisi import prepare_intervals,calendar_flags
     from ortak.grafikler import slot_heatmap
     from ortak.cagri_tahmin_servisi import DAY_NAMES
+    from ortak.dagilim_adetleri import date_day_labels
+    from ortak.interval_duzenleme_ekrani import edit_distribution,current_distribution
     state=st.session_state
     st.subheader('Haftalık Çağrı Dağılımı')
     raw=cached_calls(str(state.get('workspace_db_path',DEFAULT_DB)),True)
@@ -282,26 +300,48 @@ def render():
         st.caption('Aynı haftanın günü ve aynı yarım saat karşılaştırılır. Temizlik yalnızca eğitim geçmişine uygulanır; başarı ölçümündeki gerçek çağrılar değiştirilmez.')
     try:
         dates,_,_,quality=prepare_intervals(raw,date_col,count_col)
-        next_monday=dates.max().date()+pd.Timedelta(days=7-dates.max().weekday())
-        chosen=st.date_input('Hangi hafta için dağılım oluşturulsun?',value=next_monday,key='interval_target_week')
-        week=pd.Timestamp(chosen)-pd.Timedelta(days=chosen.weekday())
-        result=_weekly_model(raw,str(week.date()),date_col,count_col,state.get('interval_last_used_profile'),state.get('interval_used_profiles',{}),use_iqr,iqr_k,iqr_mode)
     except (ValueError,TypeError,KeyError) as exc:
         st.error(str(exc));return
+    next_monday=dates.max().date()+pd.Timedelta(days=7-dates.max().weekday())
+    st.markdown('**Dağılım hangi tarih aralığı için oluşturulsun?**')
+    a,b=st.columns(2)
+    range_start=a.date_input('Başlangıç tarihi',value=next_monday,key='interval_range_start',format='DD.MM.YYYY')
+    range_end=b.date_input('Bitiş tarihi',value=next_monday+pd.Timedelta(days=6),key='interval_range_end',format='DD.MM.YYYY')
+    if range_start is None or range_end is None:st.warning('Başlangıç ve bitiş tarihlerini seçin.');return
+    if range_end<range_start:st.error('Bitiş tarihi başlangıçtan önce olamaz.');return
+    if (range_end-range_start).days+1>MAX_RANGE_DAYS:st.error(f'En fazla {MAX_RANGE_DAYS} gün ({MAX_RANGE_DAYS//7} hafta) seçebilirsin.');return
+    first_week=pd.Timestamp(range_start)-pd.Timedelta(days=range_start.weekday())
+    last_week=pd.Timestamp(range_end)-pd.Timedelta(days=range_end.weekday())
+    weeks=list(pd.date_range(first_week,last_week,freq='7D'))
+    results={}
+    with st.spinner('Dağılım hesaplanıyor...'):
+        for week in weeks:
+            try:
+                results[week]=_weekly_model(raw,str(week.date()),date_col,count_col,state.get('interval_last_used_profile'),state.get('interval_used_profiles',{}),use_iqr,iqr_k,iqr_mode)
+            except (ValueError,TypeError,KeyError) as exc:
+                st.error(f'{_week_label(week)}: {exc}');return
+    st.info(f'Seçilen aralık {range_start:%d.%m.%Y} – {range_end:%d.%m.%Y}. Dağılım bu tarihleri kapsayan {len(weeks)} tam hafta için üretilir; her günün çağrıları kendi sütununda %100’e tamamlanır.')
+    week=weeks[0]
+    if len(weeks)>1:
+        week=st.selectbox('İncelenen hafta',weeks,format_func=lambda w:f'{_week_label(w)} ({weeks.index(w)+1}. hafta)',key='interval_view_week')
+    result=results[week]
     meta=dict(result['meta']);profile=result['profile']
-    from ortak.interval_duzenleme_ekrani import edit_distribution
     profile,manual_meta=edit_distribution(profile);meta.update(manual_meta)
     if manual_meta['manual_adjusted']:st.caption('Elle dengelenmiş profil gösteriliyor. Aşağıdaki geçmiş başarı puanları otomatik modellerindir; elle değiştirilen seçimin başarısı kaydedildikten sonra gerçek çağrılarla ölçülür.')
     if use_iqr:st.caption(f"IQR: {meta['iqr_changed_slots']} aykırı yarım saat saptandı; {meta['iqr_removed_days']} tam gün çıkarıldı.")
-    st.info(f'{week:%d.%m.%Y} – {week+pd.Timedelta(days=6):%d.%m.%Y} · Her günün çağrıları kendi sütununda %100’e tamamlanır.')
-    st.markdown('### Önerilen Haftalık Dağılım')
+    st.markdown(f'### Önerilen Haftalık Dağılım · {_week_label(week)}')
     slot_heatmap(profile)
     with st.container(border=True):
         st.markdown('#### Haftanın Slot Ağırlıkları')
         st.caption('Örnek: Pazartesi 09:00–09:30 hücresinde %4 yazıyorsa, Pazartesi çağrı tahmininin %4’ü bu yarım saate ayrılır.')
-        table=matrix_table(profile)
-        st.dataframe(table.style.format('{:.2f}%').background_gradient(cmap='Blues',axis=None).set_properties(**{'text-align':'center'}),use_container_width=True,height=485)
-        st.download_button('Haftalık Tabloyu CSV İndir',table.to_csv().encode('utf-8-sig'),'haftalik_slot_agirliklari.csv','text/csv')
+        table=matrix_table(profile).rename(columns=date_day_labels(week))
+        from ortak.dagilim_adetleri import weekly_column_config,TABLE_HEIGHT
+        st.dataframe(table.style.format('{:.2f}%').background_gradient(cmap='Blues',axis=None).set_properties(**{'text-align':'center'}),use_container_width=True,height=TABLE_HEIGHT,column_config=weekly_column_config(table.columns))
+        st.download_button('Haftalık Tabloyu CSV İndir',table.to_csv().encode('utf-8-sig'),f'haftalik_slot_agirliklari_{week:%Y%m%d}.csv','text/csv')
+    with st.container(border=True):
+        st.markdown('#### Dağılımın Çağrı Adedi')
+        from ortak.dagilim_adetleri import render as render_counts
+        render_counts(profile,st.session_state,'interval_counts',expanded=True)
     with st.expander('Bu dağılım neden önerildi?'):
         st.write('Son 2 hafta, 1 ay, 3 ay, 6 ay, 12 ay ve tüm geçmiş ayrı ayrı karşılaştırılır. Geçen tam haftayı daha iyi açıklayan geçmişlere daha fazla pay verilir; yeni günler eski günlerden daha etkilidir.')
         scores=result['scores'][['Pencere','Başarı ağırlığı (%)','MAE (yüzde puan)']].rename(columns={'Pencere':'Hesaplamada kullanılan geçmiş','Başarı ağırlığı (%)':'Son dağılıma katkısı (%)','MAE (yüzde puan)':'Geçen haftadaki ortalama sapma (yüzde puan)'})
@@ -319,21 +359,41 @@ def render():
         for event in special:
             if event['Etkiler']!='Standart gün':st.markdown(f"<div style='background:#fff3da;border-left:5px solid #dca048;padding:13px;border-radius:12px;margin:7px 0'><b>{event['Tarih']} · {event['Gün']}</b> — {event['Etkiler']}</div>",unsafe_allow_html=True)
         st.caption(f"{meta['used_history_days']} geçmiş tam gün değerlendirildi. {quality['Eksik veya sıfır gün']} eksik/sıfır gün değerlendirmeye alınmadı.")
-    from ortak.dagilim_adetleri import render as render_counts
-    render_counts(profile,st.session_state,'interval_counts')
     st.markdown('### Planlamada Kullan')
-    st.caption('Kaydettiğin dağılım aktif olur. Sonraki adım: Personel Hesap ekranında bu haftanın ihtiyacını hesapla.')
+    st.caption('Kaydettiğin dağılım aktif olur. Sonraki adım: Personel Hesap ekranında bu dönemin ihtiyacını hesapla.')
+    existing=[p.get('name') for p in state.get('sp_ratio_profiles',[])]
+    name_key=f'interval_profile_label_{first_week.date()}_{last_week.date()}'
+    if state.get('_interval_name_suggestion'):
+        state[name_key]=state.pop('_interval_name_suggestion')
+    default_name=f'Hafta {first_week:%d.%m.%Y}' if len(weeks)==1 else f'Dönem {range_start:%d.%m.%Y} – {range_end:%d.%m.%Y}'
     with st.form('interval_save_form'):
-        name=st.text_input('Profil adı',value=f'Hafta {week:%d.%m.%Y}',key=f'interval_profile_label_{week.date()}')
+        name=st.text_input('Profil adı',value=default_name,key=name_key)
         save=st.form_submit_button('Dağılımı Kaydet ve Aktif Et',key='interval_save')
+    if state.get('_interval_name_notice'):
+        st.warning(state.pop('_interval_name_notice'))
     if save:
-        if not name.strip():
+        name=name.strip()
+        if not name:
             st.error('Profil adı boş olamaz.');return
-        snapshot={'name':name.strip(),'profile_df':profile.copy(),'created_at':pd.Timestamp.now().isoformat(),'meta':meta,'scores':result['scores']}
-        state.update(sp_ratio_profiles=[p for p in state.get('sp_ratio_profiles',[]) if p.get('name')!=name.strip()]+[snapshot],
-                     sp_active_ratio_profile_df=profile.copy(),sp_active_ratio_profile_name=name.strip(),sp_active_ratio_profile_meta=meta,
+        if name in existing:
+            suggestion=_unique_profile_name(name,existing)
+            state['_interval_name_suggestion']=suggestion
+            state['_interval_name_notice']=f'“{name}” adında bir profil zaten kayıtlı. Önerilen ad alana yazıldı: “{suggestion}”. İstersen değiştirip tekrar kaydet.'
+            st.rerun()
+        frames=[];week_metas=[];combined_scores=[]
+        for w in weeks:
+            frame,w_manual=current_distribution(results[w]['profile']) if w!=week else (profile,manual_meta)
+            frames.append(frame);week_metas.append({**results[w]['meta'],**w_manual})
+            combined_scores.append(results[w]['scores'].assign(Hafta=str(w.date())))
+        full=pd.concat(frames,ignore_index=True)
+        save_meta={**week_metas[0],'week_start':str(first_week.date()),'week_end':str((last_week+pd.Timedelta(days=6)).date()),
+                   'range_start':str(range_start),'range_end':str(range_end),'weeks':len(weeks),
+                   'manual_adjusted':any(m.get('manual_adjusted') for m in week_metas),'week_metas':week_metas}
+        snapshot={'name':name,'profile_df':full.copy(),'created_at':pd.Timestamp.now().isoformat(),'meta':save_meta,'scores':pd.concat(combined_scores,ignore_index=True)}
+        state.update(sp_ratio_profiles=state.get('sp_ratio_profiles',[])+[snapshot],
+                     sp_active_ratio_profile_df=full.copy(),sp_active_ratio_profile_name=name,sp_active_ratio_profile_meta=save_meta,
                      sp_staffing_result_df=None,plan_ctx_confirmed=False)
         from ortak.tahmin_kayit_servisi import capture_profile
-        capture_profile(state,profile,{'name':name.strip(),**meta})
+        capture_profile(state,full,{'name':name,**save_meta})
         save_keys(state)
         st.success('Dağılım aktif. Personel Hesap ekranından devam edebilirsin.')

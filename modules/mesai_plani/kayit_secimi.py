@@ -117,6 +117,41 @@ def _meta_kpi(meta: dict, pick: str):
         k4.metric("📦 Kayıt", str(rows_after))
 
 
+LIST_COLUMNS=[.35,3.2,2.4,1.9,1.15]
+
+PROFILE_LIST_CSS='''<style>
+.st-key-profile_list{background:#fbfdfe!important;border-color:#e3edf2!important;border-radius:10px!important;padding:6px 10px!important}
+.st-key-profile_list [data-testid="stVerticalBlock"]{gap:0!important}
+[class*="st-key-profile_row_"]{border-top:1px solid #edf2f5;padding:7px 4px;border-radius:6px;transition:background .15s}
+[class*="st-key-profile_row_"]:hover{background:#f1f7fa}
+[class*="st-key-profile_row_"][class*="_active"]{background:#eef8f4;box-shadow:inset 3px 0 0 #2f9e7a}
+.wfm-pl-head{font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#7a919c;padding:2px 0 6px}
+.wfm-pl-name{font-size:14.5px;font-weight:650;color:#24485a;overflow-wrap:anywhere}
+.wfm-pl-meta{font-size:13px;color:#5f7884}
+.wfm-pl-badge{display:inline-block;margin-left:8px;padding:1px 8px;border-radius:999px;background:#d9f1e7;color:#1f7a5c;font-size:11px;font-weight:700;vertical-align:middle}
+[class*="st-key-profile_row_"] div.stButton>button{min-height:30px!important;padding:2px 10px!important;border-radius:8px!important;background:#f4f9fb!important;border-color:#d8e7ee!important;color:#2a6276!important;font-size:13px!important}
+[class*="st-key-profile_row_"] div.stButton>button:disabled{background:#e3f4ec!important;color:#1f7a5c!important;opacity:1!important}
+</style>'''
+
+
+def _fmt_date(value):
+    try:return pd.Timestamp(value).strftime('%d.%m.%Y')
+    except (ValueError,TypeError):return str(value)
+
+
+def _period_text(meta):
+    start=meta.get('range_start') or meta.get('week_start');end=meta.get('range_end') or meta.get('week_end')
+    if start and end:return f'{_fmt_date(start)} – {_fmt_date(end)}'
+    if start:return _fmt_date(start)
+    return 'Genel'
+
+
+def _saved_text(created_at):
+    if not created_at:return '—'
+    try:return pd.Timestamp(created_at).strftime('%d.%m.%Y · %H:%M')
+    except (ValueError,TypeError):return str(created_at)
+
+
 # ----------------------------
 # UI
 # ----------------------------
@@ -132,18 +167,25 @@ def render():
     import hashlib
     active=st.session_state.get('sp_active_ratio_profile_name')
     from html import escape
+    st.markdown(PROFILE_LIST_CSS,unsafe_allow_html=True)
     selected=[];action=None;activate_name=None
-    for offset in range(0,len(profiles),3):
-        for column,p in zip(st.columns(3),profiles[offset:offset+3]):
-            with column.container(border=True):
-                name=p['name'];ident=hashlib.sha1(name.encode()).hexdigest()[:12]
-                color='#158570' if name==active else '#487ca8'
-                meta=p.get('meta') or {}
-                tag='Aktif profil' if name==active else 'Kayıtlı profil'
-                st.markdown(f'<div style="border-left:3px solid {color};padding-left:10px;min-height:84px"><small style="color:{color};font-weight:650">{tag}</small><div style="font-size:17px;font-weight:700;overflow-wrap:anywhere">{escape(name)}</div><small>Dönem · {escape(str(meta.get("week_start","Genel")))} &nbsp; Kayıt · {escape(str(meta.get("rows_used_after_iqr","—")))}</small></div>',unsafe_allow_html=True)
-                pick,activate=st.columns(2)
-                if pick.checkbox('Seç',key='profile_card_'+ident):selected.append(name)
-                if activate.button('Aktif Yap',key='profile_activate_'+ident,disabled=name==active):activate_name=name
+    # Aktif profil en üstte, diğerleri en yeni kayıt önce.
+    ordered=[p for p in profiles if p['name']==active]+sorted([p for p in profiles if p['name']!=active],key=lambda p:str(p.get('created_at') or ''),reverse=True)
+    with st.container(border=True,key='profile_list'):
+        head=st.columns(LIST_COLUMNS,vertical_alignment='center')
+        for col,title in zip(head,['','Profil','Dönem','Kayıt tarihi','']):
+            col.markdown(f'<div class="wfm-pl-head">{title}</div>',unsafe_allow_html=True)
+        for p in ordered:
+            name=p['name'];ident=hashlib.sha1(name.encode()).hexdigest()[:12]
+            meta=p.get('meta') or {};is_active=name==active
+            with st.container(key=f'profile_row_{ident}'+('_active' if is_active else '')):
+                pick,info,period,saved,act=st.columns(LIST_COLUMNS,vertical_alignment='center')
+                if pick.checkbox('Seç',key='profile_card_'+ident,label_visibility='collapsed'):selected.append(name)
+                badge='<span class="wfm-pl-badge">Aktif</span>' if is_active else ''
+                info.markdown(f'<div class="wfm-pl-name">{escape(name)}{badge}</div>',unsafe_allow_html=True)
+                period.markdown(f'<div class="wfm-pl-meta">{escape(_period_text(meta))}</div>',unsafe_allow_html=True)
+                saved.markdown(f'<div class="wfm-pl-meta">{escape(_saved_text(p.get("created_at")))}</div>',unsafe_allow_html=True)
+                if act.button('Aktif' if is_active else 'Aktif Yap',key='profile_activate_'+ident,disabled=is_active,use_container_width=True):activate_name=name
     if st.button('Seçilenleri Sil',key='sp_btn_delete',disabled=not selected):action='delete'
     if activate_name is not None:selected=[activate_name];action='activate'
     if action:

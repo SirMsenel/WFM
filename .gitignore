@@ -6,3 +6,6 @@ venv/
 .pytest_cache/
 data/wfm_demo.db
 data/wfm_demo.db-*
+
+# Claude Code yerel başlatma ayarları
+.claude/
