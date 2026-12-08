@@ -20,6 +20,8 @@ def render_today():
     eid=str(person['employee_id']);rows=[r for r in history_rows(s,day,day) if str(r['employee_id'])==eid]
     render_calendar(rows,[person],day,day,height=150,key='personal_break_calendar')
     reserved=[r for r in records(s,start=day,end=day) if str(r['employee_id'])==eid and pd.Timestamp(r['start']).date()==day and r['status']!='İptal']
+    from ortak.statu_kartlari import render_person_day_timeline
+    render_person_day_timeline(s,eid,day,rows)
     from ortak.kocluk_talepleri import eligible_slots,submit,requests as coaching_requests
     from modules.statu_degisimi import render_personal,render_requests
     left,right=st.columns(2,vertical_alignment='top')

@@ -39,7 +39,7 @@ def eligible_slots(state,eid,day=None):
         if day is not None and a.date()!=pd.Timestamp(day).date():continue
         if a<current or b-a!=pd.Timedelta(minutes=15) or not accepts(opening,eid):continue
         if not any(row['kind']=='Çalışma' and pd.Timestamp(row['start'])<=a and b<=pd.Timestamp(row['end']) for row in agenda):continue
-        if any(row['kind']=='Koçluk' and a<pd.Timestamp(row['end']) and pd.Timestamp(row['start'])<b for row in agenda):continue
+        if any(row['kind']!='Çalışma' and a<pd.Timestamp(row['end']) and pd.Timestamp(row['start'])<b for row in agenda):continue
         if any(str(item.get('employee_id'))==eid and item.get('status')!='İptal' and a<pd.Timestamp(item['end']) and pd.Timestamp(item['start'])<b for item in busy):continue
         month_used=sum((pd.Timestamp(item['end'])-pd.Timestamp(item['start'])).total_seconds()/60 for item in busy if str(item.get('employee_id'))==eid and item.get('kind')=='Koçluk' and item.get('status')!='İptal' and item.get('start','')[:7]==str(a)[:7])
         if month_used+15>int(rule.get('coaching_monthly_minutes',60)):continue

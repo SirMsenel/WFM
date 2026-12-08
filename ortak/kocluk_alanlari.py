@@ -29,7 +29,8 @@ def eligible(state,eid):
     work=rows(state)
     from ortak.statu_iptalleri import events
     with connect(state['workspace_db_path']) as db:cancellations=events(state,db)
-    now=pd.Timestamp.now(tz='Europe/Istanbul').tz_localize(None);planned=records(state);meetings=[w for w in work if w['kind']=='Koçluk'];result=[]
+    from ortak.demo_zamani import now as active_now
+    now=pd.Timestamp(active_now(state));planned=records(state);meetings=[w for w in work if w['kind']=='Koçluk'];blocked=[w for w in work if w['kind'] not in {'Çalışma','Koçluk'} and w.get('owner')==state['profile']['username']];result=[]
     target=int(state.get('status_rules',{}).get('groups',{}).get(person.get('work_type'),{}).get('coaching_monthly_minutes',60))
     for r in read(state):
         a,b=pd.Timestamp(r['start']),pd.Timestamp(r['end'])
@@ -37,6 +38,7 @@ def eligible(state,eid):
         if state['profile'].get('position')=='tl' and b-a!=pd.Timedelta(minutes=15):continue
         if any(str(x.get('employee_id'))==eid and x.get('source')!='coaching_openings' and a<pd.Timestamp(x['end']) and pd.Timestamp(x['start'])<b for x in cancellations):continue
         if not any(w['kind']=='Çalışma' and pd.Timestamp(w['start'])<=a and b<=pd.Timestamp(w['end']) for w in work):continue
+        if any(a<pd.Timestamp(w['end']) and pd.Timestamp(w['start'])<b for w in blocked):continue
         if any((str(w['employee_id'])==eid or w.get('owner')==state['profile']['username']) and a<pd.Timestamp(w['end']) and pd.Timestamp(w['start'])<b for w in meetings):continue
         if any(str(w['employee_id'])==eid and w.get('status')!='İptal' and a<pd.Timestamp(w['end']) and pd.Timestamp(w['start'])<b for w in planned):continue
         used=sum((pd.Timestamp(w['end'])-pd.Timestamp(w['start'])).total_seconds()/60 for w in planned if w.get('status')!='İptal' and str(w['employee_id'])==eid and w['kind']=='Koçluk' and w['start'][:7]==str(a)[:7])

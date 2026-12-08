@@ -32,12 +32,42 @@ def add_work(state,start,end):
     return ident
 
 
+BLOCK_KIND='Planlı İş'
+
+
+def add_block(state,start,end,title):
+    """Ajanda sahibinin kendi çalışma aralığında koçluğa kapalı bir plan ayırması."""
+    p=state['profile'];a,b=pd.Timestamp(start),pd.Timestamp(end);title=str(title or '').strip() or BLOCK_KIND
+    if p.get('position') not in MANAGEMENT:raise ValueError('Ajanda yönetim rolleri içindir.')
+    if pd.isna(a) or pd.isna(b) or a>=b or b-a>pd.Timedelta(hours=16):raise ValueError('Bitiş başlangıçtan sonra olmalı; en fazla 16 saat.')
+    from ortak.demo_zamani import now as active_now
+    if b<=pd.Timestamp(active_now(state)):raise ValueError('Geçmiş bir aralık planlanamaz.')
+    path=state['workspace_db_path'];init(path);ident='AGB-'+uuid4().hex[:12]
+    with connect(path) as db:
+        db.execute('BEGIN IMMEDIATE')
+        if not db.execute("SELECT 1 FROM manager_agenda WHERE owner=? AND kind='Çalışma' AND start<=? AND end>=?",(p['username'],str(a),str(b))).fetchone():raise ValueError('Aralık, ajandandaki bir çalışma süresinin içinde olmalı.')
+        clash=db.execute("SELECT kind FROM manager_agenda WHERE owner=? AND kind!='Çalışma' AND start<? AND end>?",(p['username'],str(b),str(a))).fetchone()
+        if clash:raise ValueError('Bu aralıkta planlı bir koçluk görüşmesi var; önce onu taşıyın.' if clash['kind']=='Koçluk' else 'Bu aralık başka bir planla çakışıyor.')
+        db.execute('INSERT INTO manager_agenda VALUES(?,?,?,?,?,?,?)',(ident,p['username'],str(p['employee_id']),str(a),str(b),BLOCK_KIND,dumps({'name':p.get('full_name',p['username']),'title':title})))
+        append_audit(db,'Ajandaya planlı iş eklendi',p,{'id':ident,'start':str(a),'end':str(b),'title':title})
+    return ident
+
+
+def remove_block(state,ident):
+    p=state['profile'];path=state['workspace_db_path'];init(path)
+    with connect(path) as db:
+        db.execute('BEGIN IMMEDIATE')
+        if not db.execute('SELECT 1 FROM manager_agenda WHERE id=? AND owner=? AND kind=?',(ident,p['username'],BLOCK_KIND)).fetchone():raise ValueError('Kaldırılacak plan bulunamadı.')
+        db.execute('DELETE FROM manager_agenda WHERE id=?',(ident,));append_audit(db,'Ajandadan planlı iş kaldırıldı',p,{'id':ident})
+
+
 def add_coaching(state,eid,start,minutes=15,opening_id=None):
     p=state['profile'];eid=str(eid);all_people=get_people(state);person=next((x for x in visible_people(p,all_people) if str(x['employee_id'])==eid),None)
     if p.get('position') not in MANAGEMENT or person is None:raise ValueError('Yalnızca yetki kapsamındaki personele görüşme atayabilirsin.')
     a=pd.Timestamp(start);b=a+pd.Timedelta(minutes=int(minutes))
     if pd.isna(a) or minutes<5 or minutes>60:raise ValueError('Görüşme süresi 5–60 dakika olmalı.')
-    if a<pd.Timestamp.now(tz='Europe/Istanbul').tz_localize(None):raise ValueError('Geçmişe görüşme atanamaz.')
+    from ortak.demo_zamani import now as active_now
+    if a<pd.Timestamp(active_now(state)):raise ValueError('Geçmişe görüşme atanamaz.')
     path=state['workspace_db_path'];init(path)
     from ortak.kocluk_alanlari import init as init_openings
     init_openings(path)
@@ -50,6 +80,7 @@ def add_coaching(state,eid,start,minutes=15,opening_id=None):
         work=db.execute("SELECT 1 FROM manager_agenda WHERE owner=? AND kind='Çalışma' AND start<=? AND end>=?",(p['username'],str(a),str(b))).fetchone()
         if not work:raise ValueError('Önce bu saati kapsayan çalışma aralığını kendi ajandana gir.')
         if db.execute("SELECT 1 FROM manager_agenda WHERE kind='Koçluk' AND (owner=? OR employee_id=?) AND start<? AND end>?",(p['username'],eid,str(b),str(a))).fetchone():raise ValueError('Takım liderinin veya personelin başka görüşmesi var.')
+        if db.execute("SELECT 1 FROM manager_agenda WHERE kind=? AND owner=? AND start<? AND end>?",(BLOCK_KIND,p['username'],str(b),str(a))).fetchone():raise ValueError('Bu saat ajandanda başka bir plan için ayrılmış.')
         check=dict(state)
         for key in ('published_shift_plan','sp_staffing_result_df','status_rules','planning_languages','language_demands','slot_shrinkage','staffing_parameters'):
             raw=db.execute('SELECT payload FROM work_state WHERE key=?',(key,)).fetchone()
@@ -103,8 +134,8 @@ def save_week(state,week,entries):
     path=state['workspace_db_path'];init(path)
     with connect(path) as db:
         db.execute('BEGIN IMMEDIATE')
-        meetings=db.execute("SELECT start,end FROM manager_agenda WHERE owner=? AND kind='Koçluk' AND start<? AND end>?",(p['username'],str(right),str(left))).fetchall()
-        if any(not any(a<=pd.Timestamp(m['start']) and pd.Timestamp(m['end'])<=b for a,b in prepared) for m in meetings):raise ValueError('Atanmış koçluk görüşmelerini kapsayan çalışma saatleri korunmalı.')
+        meetings=db.execute("SELECT start,end FROM manager_agenda WHERE owner=? AND kind!='Çalışma' AND start<? AND end>?",(p['username'],str(right),str(left))).fetchall()
+        if any(not any(a<=pd.Timestamp(m['start']) and pd.Timestamp(m['end'])<=b for a,b in prepared) for m in meetings):raise ValueError('Koçluk görüşmelerini ve planlı işleri kapsayan çalışma saatleri korunmalı.')
         db.execute("DELETE FROM manager_agenda WHERE owner=? AND kind='Çalışma' AND start>=? AND start<?",(p['username'],str(left),str(right)))
         other=db.execute("SELECT start,end FROM manager_agenda WHERE owner=? AND kind='Çalışma'",(p['username'],)).fetchall()
         for a,b in prepared:

@@ -119,6 +119,75 @@ def calculate_staffing(forecast_df, ratio_df, aht=300, target_sl=.8,
                          'Net Agent':met['m'],'Shrinkage (%)':loss*100,'AHT (sn)':aht,'Hedef SL (%)':target_sl*100,'Hedef süre (sn)':target_time,'Planlanan Agent':math.ceil(met['m']/(1-loss))})
     return pd.DataFrame(rows)
 
+def weighted_kpis(frame):
+    """Günlük özet: doluluk = toplam trafik / toplam net agent; SL = çağrı ağırlıklı ortalama.
+    Yarım saatlerin düz ortalaması az çağrılı dilimlere fazla ağırlık verir."""
+    agents=float(frame['Net Agent'].sum());calls=float(frame['Tahmin Çağrı'].sum())
+    occ=100*float(frame['Trafik (Erlang)'].sum())/agents if agents>0 else 0.0
+    sl=float((frame['SL (model) (%)']*frame['Tahmin Çağrı']).sum())/calls if calls>0 else 100.0
+    return occ,sl
+
+
+def _shrinkage_summary(overall,synthetic,history_range):
+    """Önerilen ortalama shrinkage'ı açıklamasıyla tek, kompakt bir kartta gösterir."""
+    value=f'%{overall:.2f}'.replace('.',',') if overall is not None else 'Veri yok'
+    period=f'{history_range[0]:%d.%m.%Y} – {history_range[1]:%d.%m.%Y}'
+    badge=('<span style="margin-left:8px;padding:1px 8px;border-radius:999px;background:#fff1d6;color:#9a6416;font-size:10.5px;font-weight:700">'
+           'Sentetik veri</span>') if synthetic else ''
+    st.markdown(
+        '<div style="display:grid;grid-template-columns:auto 1fr;gap:16px;align-items:center;padding:10px 14px;margin:2px 0 10px;'
+        'border:1px solid #d4e7ea;border-left:4px solid #1f8a95;border-radius:8px;background:#f5fafb">'
+        '<div style="min-width:150px"><div style="font-size:10.5px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:#5d8590">Önerilen ortalama shrinkage</div>'
+        f'<div style="font-size:24px;font-weight:800;color:#1f6f7a;font-variant-numeric:tabular-nums;line-height:1.2">{value}</div></div>'
+        f'<div style="font-size:12px;color:#5f7884;line-height:1.5;border-left:1px solid #dce8ed;padding-left:14px"><b style="color:#3c5f6e">{period}</b>{badge}<br>'
+        'Vardiya içinde statülerde geçen süre ve izinler nedeniyle kullanılamayan planlı saatler dahildir. '
+        'Her hafta günü ve yarım saat kendi geçmişiyle ayrı değerlendirilir.'
+        + (' Gerçek kurum kaybı değil, sentetik statü kayıtlarına dayanır.' if synthetic else '') + '</div></div>',
+        unsafe_allow_html=True)
+
+
+def _status_chips(grouped):
+    """Dönem boyunca statü kullanımını küçük, sade kartlarla gösterir (çok kullanılan önce)."""
+    from html import escape
+    data=grouped.reset_index().sort_values('Saat',ascending=False)
+    total=float(data['Saat'].sum()) or 1.0
+    def cell(label,value,border=True):
+        sep='border-left:1px solid #e3ecf0;' if border else ''
+        return (f'<div style="{sep}padding:0 8px;text-align:center;min-width:0">'
+                f'<div style="font-size:10px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:#8aa0aa">{label}</div>'
+                f'<div style="font-size:14px;font-weight:700;color:#24485a;font-variant-numeric:tabular-nums;white-space:nowrap">{value}</div></div>')
+    num=lambda v:f'{v:,.0f}'.replace(',','.')
+    chips=''.join(
+        f'<div style="padding:8px 4px 9px;border:1px solid #dce8ed;border-radius:8px;background:#f8fbfc;min-width:0">'
+        f'<div style="font-size:12px;font-weight:650;color:#3c5f6e;padding:0 8px 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{escape(str(r["Statü"]))}</div>'
+        f'<div style="display:grid;grid-template-columns:repeat(3,1fr)">'
+        f'{cell("Saat",num(r["Saat"]),False)}{cell("Yüzde",f"%{100*r["Saat"]/total:.0f}")}{cell("Sayı",num(r["Kayıt"]))}</div></div>'
+        for r in data.to_dict('records'))
+    st.markdown('<div style="font-size:12px;font-weight:700;color:#4d6b78;margin:4px 0 6px">Dönem boyunca statü kullanımı</div>'
+                f'<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:6px;margin-bottom:10px">{chips}</div>',unsafe_allow_html=True)
+
+
+def _loss_heatmap(table):
+    """Gün × yarım saat ısı histogramı: hücre rengi o dilimdeki kayıp (shrinkage) oranı."""
+    import altair as alt
+    from ortak.cagri_tahmin_servisi import DAY_NAMES
+    df=table[['Gün','Slot','Saat aralığı','Shrinkage (%)','Çalışma kişi-saat','Statü kişi-saat']].copy()
+    df['Saat']=df.Slot.map(lambda s:f'{(int(s)-1)//2:02d}:{((int(s)-1)%2)*30:02d}')
+    order=[f'{s//2:02d}:{(s%2)*30:02d}' for s in range(48)]
+    base=alt.Chart(df).encode(
+        x=alt.X('Saat:O',sort=order,title='Yarım saatlik dilim',axis=alt.Axis(values=order[::4],labelAngle=0)),
+        y=alt.Y('Gün:N',sort=DAY_NAMES,title=None))
+    worked=base.transform_filter('isValid(datum["Shrinkage (%)"])').mark_rect(cornerRadius=2,stroke='white',strokeWidth=1).encode(
+        color=alt.Color('Shrinkage (%):Q',title='Kayıp (%)',scale=alt.Scale(scheme='tealblues')),
+        tooltip=[alt.Tooltip('Gün:N'),alt.Tooltip('Saat aralığı:N'),alt.Tooltip('Shrinkage (%):Q',title='Kayıp (%)',format='.1f'),
+                 alt.Tooltip('Statü kişi-saat:Q',title='Statüde geçen (saat)',format=',.1f'),alt.Tooltip('Çalışma kişi-saat:Q',title='Vardiya süresi (saat)',format=',.1f')])
+    empty=base.transform_filter('!isValid(datum["Shrinkage (%)"])').mark_rect(cornerRadius=2,color='#eef2f4',stroke='white',strokeWidth=1).encode(
+        tooltip=[alt.Tooltip('Gün:N'),alt.Tooltip('Saat aralığı:N')])
+    st.markdown('<div style="font-size:12px;font-weight:700;color:#4d6b78;margin:4px 0 2px">Gün ve saat bazında kayıp oranı</div>',unsafe_allow_html=True)
+    st.altair_chart((empty+worked).properties(height=250),use_container_width=True)
+    st.caption('Koyu hücreler statülere (yemek, mola, koçluk vb.) daha fazla süre ayrılan dilimlerdir. Gri hücrelerde çalışan yoktur.')
+
+
 def render():
     st.subheader("👥 Personel Tahmin (Erlang C)")
     st.markdown("---")
@@ -202,17 +271,12 @@ def render():
             proposal=st.session_state.get('shrinkage_history_proposal')
             if proposal:
                 table,overall,synthetic=proposal
-                if synthetic:st.info('Öneri sentetik statü gerçekleşmelerine dayanır; gerçek kurum kaybı değildir.')
-                st.metric('Önerilen ortalama shrinkage',f'%{overall:.2f}' if overall is not None else 'Veri yok')
-                st.caption('Bu oran, vardiya süresi içinde statülerde geçen süreyi ve izin nedeniyle kullanılamayan planlı saatleri içerir. Hafta sonu gibi daha az personelin çalıştığı günler kendi geçmişiyle değerlendirilir; her hafta günü ve yarım saat için ayrı öneri oluşur.')
+                _shrinkage_summary(overall,synthetic,history_range)
                 breakdown=st.session_state.get('shrinkage_history_breakdown')
                 if breakdown and breakdown[0]==tuple(history_range):
-                    st.markdown('##### Dönem boyunca statü kullanımı')
-                    st.dataframe(breakdown[1].style.format({'Saat':'{:.1f}'}),use_container_width=True)
+                    _status_chips(breakdown[1])
                 if 'Gün' in table:
-                    daily=table.groupby('Gün',sort=False)[['Çalışma kişi-saat','Statü kişi-saat']].sum()
-                    daily['Kayıp (%)']=100*daily['Statü kişi-saat']/daily['Çalışma kişi-saat'].replace(0,float('nan'))
-                    st.bar_chart(daily['Kayıp (%)'],color='#259c99')
+                    _loss_heatmap(table)
                     pick=st.selectbox('İncelenecek gün',list(table.Gün.unique()),key='shrinkage_review_weekday');view=table[table.Gün==pick]
                 else:view=table
                 st.dataframe(view.drop(columns=['Slot','Haftanın günü'],errors='ignore').rename(columns={'Shrinkage (%)':'Önerilen toplam kayıp (%)','Çalışma kişi-saat':'Toplam vardiya süresi (saat)','Statü kişi-saat':'Statülere ayrılan süre (saat)'}).style.format(precision=2,na_rep='Çalışma yok'),hide_index=True,use_container_width=True)
@@ -234,13 +298,15 @@ def render():
         starts=[clock(i) for i in range(48)];ends=[clock(i) for i in range(1,49)]
         day_names=list(__import__('ortak.cagri_tahmin_servisi',fromlist=['DAY_NAMES']).DAY_NAMES)
         from itertools import combinations
-        scope_to_days={'Tüm günler':list(range(7))}
+        groups={'Tüm günler':list(range(7)),'Hafta içi':[0,1,2,3,4],'Hafta sonu':[5,6]}
+        scope_to_days=dict(groups)
         for size in range(1,7):
             for subset in combinations(range(7),size):
+                if list(subset) in groups.values():continue
                 scope_to_days[', '.join(day_names[i] for i in subset)]=list(subset)
         def scope_label(rule):
             selected=sorted(set(rule.get('weekdays') or range(7)))
-            return 'Tüm günler' if len(selected)==7 else ', '.join(day_names[i] for i in selected)
+            return next((name for name,days in groups.items() if days==selected),', '.join(day_names[i] for i in selected))
         table=pd.DataFrame([{'Başlangıç':clock(r['start_slot']-1),'Bitiş':clock(r['end_slot']),'Shrinkage (%)':r['rate']*100,'Gün kapsamı':scope_label(r)} for r in existing],columns=['Başlangıç','Bitiş','Shrinkage (%)','Gün kapsamı'])
         if existing:
             remove_all=st.checkbox('Tüm dilim kurallarını seç',key='loss_remove_all')
@@ -360,9 +426,9 @@ def render():
         st.info('Seçilen tarihte veri yok.');return
     dff['SlotLabel']=dff['Aralık'].astype(str)
     total_calls=float(dff['Tahmin Çağrı'].sum());max_plan=int(dff['Planlanan Agent'].max());max_net=int(dff['Net Agent'].max())
-    avg_occ=float(dff['Doluluk (%)'].mean());avg_sl=float(dff['SL (model) (%)'].mean());peak=dff.sort_values('Planlanan Agent',ascending=False).iloc[0]
+    avg_occ,avg_sl=weighted_kpis(dff);peak=dff.sort_values('Planlanan Agent',ascending=False).iloc[0]
     from html import escape
-    cards=[('Toplam çağrı',f'{total_calls:,.0f}','Günlük tahmin','#247f91'),('Tepe planlanan',str(max_plan),str(peak['Aralık']),'#6c68a9'),('Tepe net ihtiyaç',str(max_net),'Erlang C','#327e67'),('Ortalama doluluk',f'%{avg_occ:.1f}','Occupancy','#b67b36'),('Ortalama SL',f'%{avg_sl:.1f}','Servis seviyesi','#b05d72')]
+    cards=[('Toplam çağrı',f'{total_calls:,.0f}','Günlük tahmin','#247f91'),('Tepe planlanan',str(max_plan),str(peak['Aralık']),'#6c68a9'),('Tepe net ihtiyaç',str(max_net),'Erlang C','#327e67'),('Ortalama doluluk',f'%{avg_occ:.1f}','Toplam trafik / net agent','#b67b36'),('Ortalama SL',f'%{avg_sl:.1f}','Çağrı ağırlıklı','#b05d72')]
     for col,(label,value,note,color) in zip(st.columns(5),cards):
         col.markdown(f'<div style="min-height:116px;padding:16px 17px;border:1px solid {color}35;border-top:4px solid {color};border-radius:17px;background:linear-gradient(145deg,{color}12,#fff);color:#294d5e"><small style="font-weight:750;color:{color}">{escape(label.upper())}</small><div style="font-size:26px;font-weight:800;margin:9px 0 2px">{escape(value)}</div><span style="font-size:12px;color:#6a7f8a">{escape(note)}</span></div>',unsafe_allow_html=True)
 
@@ -375,7 +441,7 @@ def render():
             colors={'Planlanan Agent':'#5c6fb1','Net Agent':'#248b78','Tahmin Çağrı':'#c07c38'};main_color=colors[metric_choice]
             fig.add_trace(go.Scatter(x=dff['SlotLabel'],y=dff[metric_choice],mode='lines',line=dict(color=main_color,width=3,shape='spline'),fill='tozeroy',fillcolor=main_color+'20',name=metric_choice,hovertemplate='%{x}<br>%{y:.2f}<extra></extra>'),secondary_y=False)
             if show_calls_overlay and metric_choice!='Tahmin Çağrı':fig.add_trace(go.Bar(x=dff['SlotLabel'],y=dff['Tahmin Çağrı'],name='Tahmin Çağrı',marker_color='#d9a55b',opacity=.32),secondary_y=True)
-            fig.update_layout(height=410,margin=dict(l=18,r=18,t=48,b=30),title=dict(text=f'{picked_label} · Kapasite Eğrisi',font=dict(size=18)),plot_bgcolor='#fbfdfe',paper_bgcolor='rgba(0,0,0,0)',legend=dict(orientation='h',y=1.12),hovermode='x unified')
+            fig.update_layout(height=440,margin=dict(l=18,r=18,t=96,b=30),title=dict(text=f'{picked_label} · Kapasite Eğrisi',font=dict(size=18),x=.01,xanchor='left',y=.96,yanchor='top',yref='container'),plot_bgcolor='#fbfdfe',paper_bgcolor='rgba(0,0,0,0)',legend=dict(orientation='h',x=0,xanchor='left',y=1.03,yanchor='bottom'),hovermode='x unified')
             fig.update_xaxes(title='Yarım saat aralığı',tickangle=-45,showgrid=False,nticks=16)
             fig.update_yaxes(title=metric_choice,gridcolor='#e8eef2',secondary_y=False);fig.update_yaxes(title='Tahmin çağrı',showgrid=False,secondary_y=True)
             st.plotly_chart(fig,use_container_width=True)

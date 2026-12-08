@@ -24,7 +24,7 @@ def validate(state,a,b,people,existing):
     if (pa['work_type'],pa.get('language','tr'),pa.get('team_lead'))!=(pb['work_type'],pb.get('language','tr'),pb.get('team_lead')):raise ValueError('Aynı grup, dil ve ekip içinden uygun personel seçin.')
     durations=[(pd.Timestamp(r['end'])-pd.Timestamp(r['start'])).total_seconds() for r in (a,b)]
     if durations[0]!=durations[1]:raise ValueError('Değiştirilecek süreler eşit olmalı.')
-    if min(pd.Timestamp(a['start']),pd.Timestamp(b['start']))<pd.Timestamp.now(tz='Europe/Istanbul').tz_localize(None):raise ValueError('Başlamış veya geçmiş statü değiştirilemez.')
+    if min(pd.Timestamp(a['start']),pd.Timestamp(b['start']))<pd.Timestamp(__import__('ortak.demo_zamani',fromlist=['now']).now(state)):raise ValueError('Başlamış veya geçmiş statü değiştirilemez.')
     changed=[dict(a,start=b['start'],end=b['end']),dict(b,start=a['start'],end=a['end'])];roster=history_rows(state,a['start'][:10],a['start'][:10]);ids={a['id'],b['id']}
     for r in changed:
         eid=str(r['employee_id']);start,end=pd.Timestamp(r['start']),pd.Timestamp(r['end']);own=next((x for x in roster if str(x['employee_id'])==eid and (span:=bounds(x)) and pd.Timestamp(span[0])<=start and end<=pd.Timestamp(span[1])),None)

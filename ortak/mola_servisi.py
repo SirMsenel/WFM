@@ -13,6 +13,12 @@ def init(path):
     with connect(path) as db:db.execute('CREATE TABLE IF NOT EXISTS break_requests(id TEXT PRIMARY KEY,employee_id TEXT NOT NULL,status TEXT NOT NULL,payload TEXT NOT NULL)');db.execute('CREATE TABLE IF NOT EXISTS planned_breaks(id TEXT PRIMARY KEY,publication_id TEXT,payload TEXT)')
 
 
+def _active_now(state):
+    """Demo saati açıksa onu, değilse gerçek İstanbul saatini döndür."""
+    from ortak.demo_zamani import now
+    return pd.Timestamp(now(state))
+
+
 def records(state,db=None,*,start=None,end=None):
     path=state.get('workspace_db_path')
     if not path:return []
@@ -76,7 +82,7 @@ def request(state,start,minutes):
     eid=str(profile['employee_id']);people=get_people(state);person=next(p for p in people if str(p['employee_id'])==eid)
     maximum=state.get('status_rules',{}).get('groups',{}).get(person['work_type'],{}).get('break_minutes',15)
     if not 0<minutes<=maximum:raise ValueError(f'Grup mola hakkı en fazla {maximum} dakika.')
-    if pd.Timestamp(start)<pd.Timestamp.now(tz='Europe/Istanbul').tz_localize(None):raise ValueError('Geçmiş saate mola talep edilemez.')
+    if pd.Timestamp(start)<_active_now(state):raise ValueError('Geçmiş saate mola talep edilemez.')
     path=state['workspace_db_path'];init(path)
     with connect(path) as db:
         db.execute('BEGIN IMMEDIATE');check=dict(state)
@@ -112,5 +118,5 @@ def cancel(state,ident):
     with connect(state['workspace_db_path']) as db:
         db.execute('BEGIN IMMEDIATE');row=db.execute('SELECT * FROM break_requests WHERE id=?',(ident,)).fetchone()
         if not row or str(row['employee_id'])!=str(profile.get('employee_id')):raise ValueError('Kendi mola talebini seç.')
-        if pd.Timestamp(loads(row['payload'])['start'])<=pd.Timestamp.now(tz='Europe/Istanbul').tz_localize(None):raise ValueError('Başlamış mola iptal edilemez.')
+        if pd.Timestamp(loads(row['payload'])['start'])<=_active_now(state):raise ValueError('Başlamış mola iptal edilemez.')
         db.execute("UPDATE break_requests SET status='İptal' WHERE id=?",(ident,))

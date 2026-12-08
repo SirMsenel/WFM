@@ -7,7 +7,10 @@ from ortak.roller_ve_yetkiler import init_governance,append_audit
 from ortak.mola_servisi import init as init_breaks
 
 
-def now_local():return pd.Timestamp.now(tz='Europe/Istanbul').tz_localize(None)
+def now_local(state=None):
+    """Demo saati açıksa onu, değilse gerçek İstanbul saatini döndür."""
+    from ortak.demo_zamani import now
+    return pd.Timestamp(now(state))
 
 def init(path):
     init_breaks(path);init_governance(path)
@@ -47,7 +50,7 @@ def cancel_targets(state,identifiers,reason,expected=None):
     if not reason or not reason.strip():raise ValueError('Operasyonel iptal gerekçesi zorunlu.')
     if not identifiers or len(identifiers)!=len(set(identifiers)):raise ValueError('İptal edilecek farklı statüleri seçin.')
     from ortak.personel_deposu import list_people
-    people={str(p['employee_id']):p for p in list_people(state,True)};path=state['workspace_db_path'];init(path);now=now_local();batch='SC-'+uuid4().hex[:12];output=[]
+    people={str(p['employee_id']):p for p in list_people(state,True)};path=state['workspace_db_path'];init(path);now=now_local(state);batch='SC-'+uuid4().hex[:12];output=[]
     with connect(path) as db:
         db.execute('BEGIN IMMEDIATE');lookup={r['id']:r for r in _targets(db)}
         for ident in identifiers:
