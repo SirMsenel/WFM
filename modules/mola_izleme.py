@@ -1,5 +1,6 @@
 """İzleme — kişisel vardiya, planlı statüler ve kapasiteye göre mola talebi."""
 from datetime import datetime,date,time
+from html import escape
 from zoneinfo import ZoneInfo
 import pandas as pd
 import streamlit as st
@@ -24,41 +25,49 @@ def render_today():
     render_person_day_timeline(s,eid,day,rows)
     from ortak.kocluk_talepleri import eligible_slots,submit,requests as coaching_requests
     from modules.statu_degisimi import render_personal,render_requests
-    left,right=st.columns(2,vertical_alignment='top')
-    with left:
-        st.markdown('### Planlanan Statüler')
-        from ortak.statu_kartlari import render_status_panel
-        render_status_panel(reserved)
-    with right:
-        st.markdown('### Talepler ve Durumları')
-        coaching=[r for r in coaching_requests(s) if str(r['employee_id'])==eid]
+    from ortak.statu_kartlari import status_chips_html
+    coaching=[r for r in coaching_requests(s) if str(r['employee_id'])==eid]
+    left,right=st.columns([1.15,1],gap='medium',vertical_alignment='top')
+    with left,st.container(border=True):
+        minutes=sum((pd.Timestamp(r['end'])-pd.Timestamp(r['start'])).total_seconds()/60 for r in reserved)
+        _panel_header('Planlanan statüler',f'{len(reserved)} statü · {minutes:.0f} dk' if reserved else 'Bugün için planlı statü yok')
+        if reserved:st.markdown(status_chips_html(reserved),unsafe_allow_html=True)
+    with right,st.container(border=True):
+        _panel_header('Taleplerim','Koçluk ve yemek/mola değişim taleplerin')
         colors={'Bekliyor':'#c18e44','Onaylandı':'#2f8b69','Reddedildi':'#bd6262'}
-        for row in coaching[:8]:
+        for row in coaching[:4]:
             a,b=pd.Timestamp(row['start']),pd.Timestamp(row['end']);color=colors.get(row['status'],'#66869c')
-            st.markdown(f'<div style="padding:9px 12px;margin:6px 0;border-left:4px solid {color};background:{color}12;border-radius:10px;display:grid;grid-template-columns:1fr auto;gap:5px"><b style="color:{color}">Koçluk · {row["status"]}</b><small>{a:%d.%m}</small><span style="font-size:12px">{a:%H:%M}–{b:%H:%M}</span><small>{row.get("reason","")}</small></div>',unsafe_allow_html=True)
-        render_requests(s)
+            st.markdown(f'<div style="display:grid;grid-template-columns:auto 1fr auto;gap:10px;align-items:center;padding:9px 12px;margin:6px 0;border-radius:12px;background:#f7fafb;border:1px solid #e3ebef"><span style="font-size:11.5px;font-weight:700;color:{color};background:{color}14;border-radius:999px;padding:2px 9px">{escape(row["status"])}</span><span style="font-size:13px;color:#24485a">Koçluk {a:%H:%M}–{b:%H:%M}</span><small style="color:#6b808b">{a:%d.%m}</small></div>',unsafe_allow_html=True)
+        render_requests(s,compact=True)
+        if not coaching and not _has_swaps(s):st.markdown('<div style="padding:10px 2px;color:#6b808b;font-size:13px">Henüz talebin yok.</div>',unsafe_allow_html=True)
     if profile.get('position')=='agent':
-        st.divider();request_left,request_right=st.columns([1,1.6],vertical_alignment='top')
-        with request_left:
-            st.markdown('### Yemek / Mola Değişimi')
-            render_personal(s,day)
-        with request_right:
-            st.markdown('### Takım Liderinden Koçluk Talep Et')
-            openings=eligible_slots(s,eid,day)
-            if not openings:
-                st.info('Bu gün için vardiyan, takım liderinin ajandası, açık kapasite ve haftalık/aylık koçluk hakkınla eşleşen saat yok. Haftalık hakkın dolduysa yeni saatler pasif kalır.')
+        with st.container(border=True):
+            _panel_header('Talep ilet','Yemek/mola saatini bir ekip arkadaşınla değiş veya takım liderinden koçluk iste')
+            mode=st.segmented_control('Talep türü',['Yemek / Mola değişimi','Koçluk talebi'],default='Yemek / Mola değişimi',key='monitor_request_mode',label_visibility='collapsed') or 'Yemek / Mola değişimi'
+            if mode=='Yemek / Mola değişimi':render_personal(s,day,inline=True)
             else:
-                for offset in range(0,min(8,len(openings)),4):
-                    for col,opening in zip(st.columns(4),openings[offset:offset+4]):
-                        a,b=pd.Timestamp(opening['start']),pd.Timestamp(opening['end']);selected=s.get('agent_coaching_request_slot')==opening['id']
-                        with col.container(border=True):
-                            st.markdown(f'<div style="display:grid;grid-template-columns:1fr 1fr;gap:5px"><div style="background:#edf7f8;border-radius:8px;padding:6px;text-align:center"><small>Başlangıç</small><br><b>{a:%H:%M}</b></div><div style="background:#f2eef9;border-radius:8px;padding:6px;text-align:center"><small>Bitiş</small><br><b>{b:%H:%M}</b></div></div><div style="margin-top:6px;text-align:center;font-size:12px">{(b-a).total_seconds()/60:.0f} dakika</div>',unsafe_allow_html=True)
-                            if st.button('✓ Seçildi' if selected else 'Seç',type='primary' if selected else 'secondary',key='agent_coaching_pick_'+opening['id'],use_container_width=True):s['agent_coaching_request_slot']=opening['id'];st.rerun()
-                choice=s.get('agent_coaching_request_slot')
-                if st.button('Takım Lideri Onayına Gönder',key='agent_coaching_request',disabled=choice not in {row['id'] for row in openings},type='primary'):
-                    try:submit(s,choice);s.pop('agent_coaching_request_slot',None);st.success('Talep takım liderinin Ajanda onayına ve Taleplerim alanına gönderildi.');st.rerun()
-                    except ValueError as exc:st.warning(str(exc))
+                openings=eligible_slots(s,eid,day)
+                if not openings:
+                    st.markdown('<div style="padding:10px 2px;color:#6b808b;font-size:13px">Bu gün için vardiyan, takım liderinin ajandası, açık kapasite ve koçluk hakkınla eşleşen saat yok.</div>',unsafe_allow_html=True)
+                else:
+                    choice=s.get('agent_coaching_request_slot')
+                    for offset in range(0,min(8,len(openings)),4):
+                        for col,opening in zip(st.columns(4),openings[offset:offset+4]):
+                            a,b=pd.Timestamp(opening['start']),pd.Timestamp(opening['end']);selected=choice==opening['id']
+                            if col.button(f'{a:%H:%M}–{b:%H:%M} · {(b-a).total_seconds()/60:.0f} dk',type='primary' if selected else 'secondary',key='agent_coaching_pick_'+opening['id'],use_container_width=True):s['agent_coaching_request_slot']=opening['id'];st.rerun()
+                    if st.button('Takım Lideri Onayına Gönder',key='agent_coaching_request',disabled=choice not in {row['id'] for row in openings},type='primary'):
+                        try:submit(s,choice);s.pop('agent_coaching_request_slot',None);st.success('Talep takım liderinin Ajanda onayına ve Taleplerim alanına gönderildi.');st.rerun()
+                        except ValueError as exc:st.warning(str(exc))
     st.caption('Yemek ve mola saatleri otomatik planlanır; koçluk talebi takım lideri onayından sonra iki ajandaya da işlenir.')
+
+
+def _panel_header(title,note):
+    st.markdown(f'<div style="margin:2px 0 8px"><div style="font-size:15.5px;font-weight:750;color:#24485a">{escape(title)}</div><div style="font-size:12.5px;color:#6b808b;margin-top:2px">{escape(note)}</div></div>',unsafe_allow_html=True)
+
+
+def _has_swaps(s):
+    from ortak.statu_degisimleri import requests
+    return bool(requests(s))
 
 
 def render_insights():

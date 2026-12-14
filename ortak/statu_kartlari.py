@@ -20,6 +20,17 @@ def render_status_panel(items):
         st.markdown(f'<div style="display:grid;grid-template-columns:1fr auto;gap:5px 10px;align-items:center;border:1px solid {color}35;border-left:4px solid {color};background:{color}0d;border-radius:12px;padding:10px 12px;margin:7px 0"><b style="font-size:13px;color:{color}">{escape(r["kind"])}</b><strong style="font-size:14px">{a:%H:%M}–{b:%H:%M}</strong><small style="color:#70818b">{a:%d.%m.%Y}</small><small style="color:{color}">{minutes:.0f} dk</small></div>',unsafe_allow_html=True)
 
 
+def status_chips_html(items):
+    """İzleme paneli için sade statü kutucukları: tür, saat aralığı ve süre."""
+    cells=[]
+    for r in sorted(items,key=lambda value:value['start']):
+        color={'Yemek':'#258f94','Mola':'#7c69b0','Koçluk':'#c18e44','Cuma':'#b46b8a'}.get(r['kind'],'#66869c');a,b=pd.Timestamp(r['start']),pd.Timestamp(r['end'])
+        cells.append(f'<div style="padding:9px 12px;border-radius:12px;background:{color}0d;border:1px solid {color}26">'
+                     f'<div style="display:flex;justify-content:space-between;align-items:center;font-size:12px"><span style="color:{color};font-weight:700"><i style="display:inline-block;width:7px;height:7px;border-radius:50%;background:{color};margin-right:6px;vertical-align:1px"></i>{escape(r["kind"])}</span><span style="color:#6b808b">{(b-a).total_seconds()/60:.0f} dk</span></div>'
+                     f'<div style="font-size:15px;font-weight:700;color:#24485a;margin-top:3px">{a:%H:%M} – {b:%H:%M}</div></div>')
+    return '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px">'+''.join(cells)+'</div>'
+
+
 def render_status_list(items):
     st.divider();st.markdown('### Planlanan Statülerim')
     for r in sorted(items,key=lambda x:x['start']):
@@ -80,7 +91,13 @@ def render_shift_timeline(row,items,shift_labels=None):
         code=(row or {}).get('shift_code');label=(shift_labels or {}).get(code,code) if code else 'Vardiya kaydı yok'
         st.markdown(f'<div style="margin:10px 0 4px;padding:14px 18px;border:1px dashed #c9d7de;border-radius:14px;color:#647985;background:#f8fbfc">Mesai planlayıcı · <b>{escape(str(label))}</b> — bu gün için çalışma saati yok.</div>',unsafe_allow_html=True);return
     a,b=interval;hours=(b-a).total_seconds()/3600;parts=timeline_segments(interval,items)
-    blocks=''.join(f'<div title="{escape(p["kind"])} · {p["start"]:%H:%M}–{p["end"]:%H:%M}" style="position:absolute;top:0;bottom:0;left:{p["left"]:.3f}%;width:max({p["width"]:.3f}%,3px);background:{STATUS_COLORS.get(p["kind"],"#66869c")}"></div>' for p in parts)
+    # Üzerine gelince saat aralığını gösteren balon; dar dilimler için tıklama alanı genişletilir.
+    def tip(p):
+        align='left:0' if p['left']<12 else ('right:0' if p['left']+p['width']>88 else 'left:50%;transform:translateX(-50%)')
+        minutes=(p['end']-p['start']).total_seconds()/60
+        return (f'<div class="wfm-slot" style="left:{p["left"]:.3f}%;width:max({p["width"]:.3f}%,3px);background:{STATUS_COLORS.get(p["kind"],"#66869c")}">'
+                f'<span class="wfm-tip" style="{align}"><b>{escape(p["kind"])}</b> · {p["start"]:%H:%M} – {p["end"]:%H:%M}<small>{minutes:.0f} dk</small></span></div>')
+    blocks=''.join(tip(p) for p in parts)
     ticks=''
     first=a.ceil('h')
     for t in pd.date_range(first,b,freq='h'):
@@ -94,7 +111,10 @@ def render_shift_timeline(row,items,shift_labels=None):
     legend+=''.join(f'<span style="display:inline-flex;align-items:center;gap:6px"><i style="width:12px;height:12px;border-radius:3px;background:{STATUS_COLORS.get(k,"#66869c")};display:inline-block"></i>{escape(k)} <b>{m:.0f} dk</b></span>' for k,m in used.items())
     st.markdown(f'''<div style="margin:10px 0 6px;padding:14px 18px 12px;border:1px solid #dce7ec;border-radius:16px;background:#fbfdfe">
 <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:10px;color:#2f5464"><b style="font-size:14px">Mesai Planlayıcı</b><span style="font-size:13px"><b>{a:%H:%M} – {b:%H:%M}</b> · {hours:g} saat</span></div>
-<div style="position:relative;height:26px;border-radius:7px;background:{WORK_COLOR};overflow:hidden">{blocks}</div>
+<style>.wfm-slot{{position:absolute;top:0;bottom:0;cursor:default}}.wfm-slot::before{{content:"";position:absolute;top:-4px;bottom:-4px;left:-4px;right:-4px}}.wfm-slot:hover{{filter:brightness(1.12);box-shadow:0 0 0 2px #ffffff,0 0 0 3px #24485a33}}
+.wfm-tip{{visibility:hidden;opacity:0;position:absolute;bottom:calc(100% + 8px);white-space:nowrap;background:#24485a;color:#fff;font-size:12px;padding:6px 10px;border-radius:8px;box-shadow:0 6px 18px #24485a33;transition:opacity .12s;z-index:5;pointer-events:none}}
+.wfm-tip small{{margin-left:8px;opacity:.75}}.wfm-slot:hover .wfm-tip{{visibility:visible;opacity:1}}</style>
+<div style="position:relative;height:26px;border-radius:7px;background:{WORK_COLOR}">{blocks}</div>
 <div style="position:relative;height:24px;margin-top:2px">{ticks}</div>
 <div style="display:flex;flex-wrap:wrap;gap:8px 18px;font-size:12px;color:#4d6875;margin-top:2px">{legend}</div></div>''',unsafe_allow_html=True)
 
