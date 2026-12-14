@@ -21,7 +21,8 @@ class RequestFlowTests(unittest.TestCase):
         self.db=Path(self.tmp.name)/'requests.db'
         store.init_db(self.db)
         self.agent={'position':'agent','username':'person1','employee_id':'1','full_name':'Person One','team_lead':'Lead One'}
-        self.state={'profile':self.agent,'workspace_db_path':str(self.db)}
+        # Talepler geriye dönük açılamadığından demo saati talep tarihinden önceye sabitlenir.
+        self.state={'profile':self.agent,'workspace_db_path':str(self.db),'demo_clock_enabled':True,'demo_clock_date':'2026-11-09'}
         self.payload={'type':'Yıllık İzin Talebi','start_date':'2026-11-09','end_date':'2026-11-10','note':'Açıklama'}
     def tearDown(self):
         self.tmp.cleanup()

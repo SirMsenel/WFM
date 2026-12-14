@@ -26,6 +26,16 @@ class Base(unittest.TestCase):
  def balanced(self):return [dict(r,shift_code='WORK' if r['shift_code']=='OFF' else 'OFF',start='08:00' if r['shift_code']=='OFF' else None,end='17:00' if r['shift_code']=='OFF' else None) for r in self.old]
 
 class ChangeRulesTests(Base):
+ def setUp(self):
+  super().setUp()
+  # Erken çıkış / geç giriş yalnızca bugün ve sonrası için açılabildiğinden testler DAY gününde çalışır.
+  self.s.update(demo_clock_enabled=True,demo_clock_date=str(DAY),demo_clock_time='08:00')
+ def test_early_late_request_rejected_for_past_day(self):
+  from ortak.vardiya_degisimleri import validate_changes
+  self.s['demo_clock_date']=str(DAY+timedelta(days=1))
+  with self.assertRaisesRegex(ValueError,'bugün veya ileriki'):submit_change(self.s,[dict(self.old[1],end='16:00')],'Erken çıkış','Talep')
+  self.s['profile']={'position':'agent','username':'u2','employee_id':'2','team_lead':'Lead'}
+  with self.assertRaisesRegex(ValueError,'bugün veya ileriki'):validate_changes(self.s,[dict(self.old[1],start='10:00')],'Geç giriş','Talep',submitting=True)
  def test_tl_proposal_waits_and_only_planning_can_apply(self):
   proposal=submit_change(self.s,self.balanced(),'Vardiya değişimi','Karşılıklı OFF')
   self.assertEqual(self.s['published_shift_plan'],self.old)

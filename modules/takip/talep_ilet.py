@@ -13,23 +13,50 @@ def render():
     state=st.session_state;profile=state.get('profile') or {};role=profile.get('position')
     st.subheader('Yeni Personel Talebi')
     if role not in {'agent','tl'}:st.info('Müşteri Temsilcisi talepleri kendi hesabından iletir; rapor girişini yalnızca Takım Lideri yapar.');return
-    types=['Rapor Bildirimi'] if role=='tl' else ['Yıllık İzin Talebi','Evlilik İzni Talebi','Mazeret İzni Talebi','Ücretsiz İzin Talebi','Doğum İzni Talebi','Gece Vardiyası Talebi','Genel Talep']
+    # Genel talepler planlamaya kuralla aktarılamadığından vardiya ve OFF istekleri ayrı kategoridir.
+    types=['Rapor Bildirimi'] if role=='tl' else ['Vardiya Talebi','OFF Talebi','Yıllık İzin Talebi','Evlilik İzni Talebi','Mazeret İzni Talebi','Ücretsiz İzin Talebi','Doğum İzni Talebi','Gece Vardiyası Talebi','Genel Talep']
+    if str(profile.get('work_type') or '').lower()=='akademi':types=[t for t in types if t!='Ücretsiz İzin Talebi']  # Akademi ücretsiz izin talep edemez.
     typ=st.selectbox('Ne için talep oluşturuyorsun?',types,format_func=TYPE_LABELS.get,key='new_request_type')
     if typ in {'Vardiya Değişim Talebi','Erken Çıkış Talebi','Geç Giriş Talebi'}:
         from ortak.degisim_ekrani import render_change_form
         render_change_form(state,'personal_change',{'Vardiya Değişim Talebi':'Vardiya değişimi','Erken Çıkış Talebi':'Erken çıkış','Geç Giriş Talebi':'Geç giriş'}[typ]);return
-    today=datetime.now(ZoneInfo('Europe/Istanbul')).date();a,b=st.columns(2)
-    start=a.date_input('Başlangıç tarihi',value=today,key='new_request_start');end=b.date_input('Bitiş tarihi',value=today,key='new_request_end')
+    from ortak.demo_zamani import today as active_today
+    today=active_today(state);a,b=st.columns(2)
+    # Personel talepleri geriye dönük açılamaz; Takım Liderinin rapor girişi geçmiş günü kapsayabilir.
+    earliest=None if typ=='Rapor Bildirimi' else today
+    start=a.date_input('Başlangıç tarihi',value=today,min_value=earliest,key='new_request_start');end=b.date_input('Bitiş tarihi',value=today,min_value=earliest,key='new_request_end')
+    if earliest:st.caption('Talepler yalnızca bugün veya ileriki günler için oluşturulabilir.')
     payload={'type':typ,'start_date':str(start),'end_date':str(end),'targets':[]};valid=start<=end
     people=[p for p in get_people(state) if p.get('position')=='agent']
     if role=='tl':
         choices={str(p['employee_id']):p for p in people if p.get('team_lead')==profile.get('full_name')}
         if not choices:st.info('Rapor girilecek ekip personeli yok.');return
         payload['report_employee_id']=st.selectbox('Rapor girilecek Müşteri Temsilcisi',list(choices),format_func=lambda i:f"{choices[i]['full_name']} · {choices[i].get('sicil_no',i)} · {choices[i].get('username','')}",key='report_target')
-    if typ in {'Mesai Talebi','Gece Vardiyası Talebi'}:
-        a,b=st.columns(2);general=state.get('shift_rules',{}).get('general',{})
-        payload['overtime_start']=a.text_input('İstenen başlangıç saati',value=general.get('night_window_start','00:00') if typ=='Gece Vardiyası Talebi' else '18:00',key='request_time_start')
-        payload['overtime_end']=b.text_input('İstenen bitiş saati',value=general.get('night_window_end','08:00') if typ=='Gece Vardiyası Talebi' else '20:00',key='request_time_end')
+    if typ=='Gece Vardiyası Talebi':
+        # Gece vardiyası saatleri Vardiya Kuralları'nda sabittir; personel seçmez.
+        general=state.get('shift_rules',{}).get('general',{})
+        st.caption(f"Gece vardiyası saatleri sabittir: {general.get('night_window_start','00:00')} – {general.get('night_window_end','08:00')}")
+    if typ=='Vardiya Talebi':
+        from datetime import time
+        from ortak.talep_servisi import shift_request_problem
+        st.caption('Seçtiğin günlerde çalışmak istediğin başlangıç ve bitiş saatini belirle. Bitiş başlangıçtan önceyse vardiya ertesi güne geçer.')
+        a,b=st.columns(2)
+        begin=a.time_input('Vardiya başlangıcı',time(9),step=1800,key='request_shift_start');finish=b.time_input('Vardiya bitişi',time(17),step=1800,key='request_shift_end')
+        payload['overtime_start']=begin.strftime('%H:%M') if begin else None;payload['overtime_end']=finish.strftime('%H:%M') if finish else None
+        problem=shift_request_problem(state,profile.get('work_type'),payload['overtime_start'],payload['overtime_end'])
+        if problem:st.warning(problem);valid=False
+        else:
+            # Sabit süreli gruplarda farklı uzunluk engellenmez, ancak planlamada onay gerektirir.
+            rule=(state.get('shift_rules') or {}).get('work_type',{}).get(str(profile.get('work_type') or '').lower(),{})
+            hours=((int(payload['overtime_end'][:2])*60+int(payload['overtime_end'][3:])-int(payload['overtime_start'][:2])*60-int(payload['overtime_start'][3:]))%1440)/60
+            if 'shift_total_hours' in rule and not rule.get('allow_flexible_hours') and hours!=float(rule['shift_total_hours']):
+                st.info(f"Çalışma grubunun standart vardiyası {float(rule['shift_total_hours']):g} saat. {hours:g} saatlik talep planlamada ayrıca onay gerektirir.")
+    if typ=='OFF Talebi':
+        st.caption('Seçtiğin günlerin OFF olarak planlanmasını talep edersin. Haftalık OFF ve çalışma kuralları planlamada yeniden kontrol edilir.')
+    if typ=='Mesai Talebi':
+        a,b=st.columns(2)
+        payload['overtime_start']=a.text_input('İstenen başlangıç saati',value='18:00',key='request_time_start')
+        payload['overtime_end']=b.text_input('İstenen bitiş saati',value='20:00',key='request_time_end')
     if typ=='Vardiya Değişim Talebi':
         choices={str(p['employee_id']):p for p in people if str(p['employee_id'])!=str(profile.get('employee_id'))}
         if not choices:st.info('Değişim yapılacak Müşteri Temsilcisi yok.');return

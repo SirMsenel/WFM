@@ -167,7 +167,7 @@ def collect_inputs(state):
         if req.get("status") not in {"Uygulandı", "Onaylandı","Simülasyonda","Kısmen planlandı"} or req.get("queue") in {"TL", "TL_SWAP", "WFM"}:
             continue
         typ = req.get("type")
-        if typ in {"Ders Programı", "Sınav Takvimi", "Genel Talep"}:
+        if typ in {"Ders Programı", "Sınav Takvimi", "Genel Talep", "Yurt Giriş Saati"}:
             continue  # Structured availability below is the source of truth.
         if typ in {'Vardiya Değişim Talebi','Erken Çıkış Talebi','Geç Giriş Talebi'} or (typ=='Rapor Bildirimi' and req.get('resolved_assignments')):
             if not req.get('resolved_assignments'):
@@ -268,6 +268,20 @@ def collect_inputs(state):
             selected=datetime.combine(day,time.fromisoformat(cfg['available_after']))
             until=max(until,selected)
         unavailable.setdefault(eid,[]).append((finish,until))
+
+    # Yurt sorunu olan akademi personeli en geç yurt giriş saatinden sonra çalışamaz.
+    # 06:00'dan önceki saatler ertesi güne sayılır; kapalı aralık sabah 06:00'da biter.
+    for user,cfg in (state.get('academic_transport') or {}).items():
+        curfew=cfg.get('dorm_curfew') if cfg.get('dorm') else None
+        if not curfew or user in excluded or user not in lookup:continue
+        try:limit=time.fromisoformat(str(curfew))
+        except ValueError:
+            problem({'employee':user},'En geç yurt giriş saati okunamadı');continue
+        eid=lookup[user];next_day=limit<time(6)
+        for day in pd.date_range(start-timedelta(days=1),end+timedelta(days=1)):
+            base=datetime.combine(day.date(),time())
+            closed=base+timedelta(days=int(next_day),hours=limit.hour,minutes=limit.minute)
+            unavailable.setdefault(eid,[]).append((closed,base+timedelta(days=1,hours=6)))
 
     changed={}
     for name in ('published_shift_plan','draft_shift_plan'):

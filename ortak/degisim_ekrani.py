@@ -48,6 +48,11 @@ def render_change_form(state,key='change',fixed_kind=None):
             except ValueError as exc:st.warning(str(exc))
     else:
         days=sorted({r['date'] for r in own})
+        if kind in {'Erken çıkış','Geç giriş'}:
+            from ortak.demo_zamani import today
+            days=[d for d in days if str(d)>=today(state).isoformat()]
+            if not days:st.info('Bugün veya ileriki günlerde yayınlanmış vardiyan yok. Geçmiş günler için erken çıkış / geç giriş talebi oluşturulamaz.');return
+            st.caption('Erken çıkış / geç giriş yalnızca bugün ve ileriki günler için seçilebilir.')
         selected=st.multiselect('Düzenlenecek günler',days,format_func=lambda d:f'{pd.Timestamp(d):%d.%m.%Y}',key=key+'_attendance_days')
         before=[r for r in own if r['date'] in selected]
         if before:

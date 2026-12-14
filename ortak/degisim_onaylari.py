@@ -21,7 +21,7 @@ def submit_change(state,changes,kind,reason):
     require(state,'vardiya_degistir');path=state['workspace_db_path'];init_changes(path)
     with connect(path) as db:
         db.execute('BEGIN IMMEDIATE');stored=db.execute("SELECT payload FROM work_state WHERE key='published_shift_plan'").fetchone();current=loads(stored[0]) if stored else state.get('published_shift_plan',[])
-        before,after=validate_changes(state,changes,kind,reason,current)
+        before,after=validate_changes(state,changes,kind,reason,current,submitting=True)
         item={'id':'EDIT-'+uuid4().hex[:12],'kind':kind,'reason':reason.strip(),'before':deepcopy(before),'changes':deepcopy(changes),'requester':deepcopy(state['profile']),'created_at':now(),'status':'Planlama onayı'}
         db.execute('INSERT INTO shift_change_requests VALUES(?,?,?)',(item['id'],1,dumps(item)));append_audit(db,'Vardiya değişim önerisi',state['profile'],item)
     return dict(item,version=1)

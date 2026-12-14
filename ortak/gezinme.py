@@ -47,13 +47,11 @@ def sections(key,pages,single_line=False):
             st.session_state['navigation_history']=history[-25:]
         st.session_state[key]=selected
     if single_line:
-        # Vardiya ekranı da diğer ekranlarla aynı segmented-control görünümünü
-        # kullanır. Alan yetmezse seçenekler ortalanmış biçimde ikinci satıra
-        # geçer; ayrı sütun düğmeleri gibi sıkışıp okunmaz hâle gelmez.
+        # Çok bölümlü ekranlarda (ör. Vardiya Planı) başlıklar düz yazı olarak sola
+        # hizalı akar; sığmayanlar alt satıra geçer. Aralık ve yazı boyutu tema.py'deki
+        # ortak bölüm stilinden gelir, burada yalnızca satır arası biraz açılır.
         st.markdown(f'''<style>
-        .st-key-{key}_section_tabs :is([role="radiogroup"],[data-testid="stButtonGroup"] > div,[data-baseweb="button-group"]){{display:flex!important;flex-wrap:wrap!important;width:100%;justify-content:center!important;gap:.28rem!important}}
-        .st-key-{key}_section_tabs :is([role="radiogroup"],[data-testid="stButtonGroup"] > div,[data-baseweb="button-group"]) label{{flex:0 0 auto!important;white-space:nowrap!important}}
-        .st-key-{key}_section_tabs :is([role="radiogroup"],[data-testid="stButtonGroup"] > div,[data-baseweb="button-group"]) p{{font-size:.78rem!important}}
+        .st-key-{key}_section_tabs [role="radiogroup"]{{row-gap:.55rem!important}}
         </style>''',unsafe_allow_html=True)
         with st.container(key=key+'_section_tabs'):
             st.markdown('<div class="wfm-section-label">Bu ekranın bölümleri</div><div class="wfm-section-rule"></div>',unsafe_allow_html=True)

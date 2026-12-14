@@ -78,7 +78,10 @@ def render():
     from ortak.modern_kartlar import metric_cards
     import plotly.express as px
     s=st.session_state;st.title('🧮 Similasyon')
-    view=st.segmented_control('Simülasyon bölümü',['Geçmiş Özeti','Parametreler','Senaryo Özeti','Aksiyonlar'],default='Geçmiş Özeti',key='sim_section') or 'Geçmiş Özeti'
+    # Diğer ekranlarla aynı bölüm görünümü: düz yazı başlıklar, aktif olanın altı çizili.
+    with st.container(key='sim_section_tabs'):
+        st.markdown('<div class="wfm-section-label">Bu ekranın bölümleri</div><div class="wfm-section-rule"></div>',unsafe_allow_html=True)
+        view=st.segmented_control('Simülasyon bölümü',['Geçmiş Özeti','Parametreler','Senaryo Özeti','Aksiyonlar'],default='Geçmiş Özeti',key='sim_section',label_visibility='collapsed') or 'Geçmiş Özeti'
     if view=='Geçmiş Özeti':_history(s);return
     if view!='Parametreler':
         saved=s.get('sim_calculated')

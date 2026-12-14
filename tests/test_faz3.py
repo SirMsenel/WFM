@@ -118,6 +118,68 @@ class AdditionalIntegrationTests(Base):
  def test_half_hour_dorm_delay_is_not_forced_to_one_hour(self):
   from modules.vardiya_plani.planlama_verileri import collect_inputs
   self.s['employees_cache'][0]['work_type']='akademi';self.s['acad_schedules']={'u1':{'2026-Güz':{'Saat':['08:00-12:00'],'Pazartesi':['Ders']}}};self.s['academic_transport']={'u1':{'travel':False,'dorm':True,'dorm_hours':.5}};blocks=collect_inputs(self.s)[3]['1'];self.assertTrue(any(b==pd.Timestamp(DAY)+pd.Timedelta(hours=12,minutes=30) for a,b in blocks))
+ def test_dorm_curfew_blocks_work_after_selected_time(self):
+  from modules.vardiya_plani.planlama_verileri import collect_inputs
+  self.s['employees_cache'][0]['work_type']='akademi';self.s['academic_transport']={'u1':{'dorm':True,'dorm_hours':1,'dorm_curfew':'22:30'}};blocks=collect_inputs(self.s)[3]['1'];day=pd.Timestamp(DAY);self.assertIn((day+pd.Timedelta(hours=22,minutes=30),day+pd.Timedelta(days=1,hours=6)),blocks)
+ def test_dorm_curfew_after_midnight_counts_as_next_day(self):
+  from modules.vardiya_plani.planlama_verileri import collect_inputs
+  self.s['employees_cache'][0]['work_type']='akademi';self.s['academic_transport']={'u1':{'dorm':True,'dorm_hours':1,'dorm_curfew':'01:00'}};blocks=collect_inputs(self.s)[3]['1'];day=pd.Timestamp(DAY);self.assertIn((day+pd.Timedelta(days=1,hours=1),day+pd.Timedelta(days=1,hours=6)),blocks)
+ def test_dorm_curfew_ignored_when_dorm_flag_off(self):
+  from modules.vardiya_plani.planlama_verileri import collect_inputs
+  self.s['employees_cache'][0]['work_type']='akademi';self.s['academic_transport']={'u1':{'dorm':False,'dorm_curfew':'22:30'}};blocks=collect_inputs(self.s)[3].get('1',[]);self.assertFalse(blocks)
+ def test_dorm_curfew_request_flows_like_school_notices(self):
+  from ortak.talep_servisi import create_request,act,supersede_generated
+  from modules.vardiya_plani.planlama_verileri import collect_inputs
+  self.s['employees_cache'][0]['work_type']='akademi';self.s['academic_transport']={'u1':{'dorm':True,'dorm_hours':1,'dorm_curfew':'22:30'}}
+  self.s['profile']={'position':'agent','username':'u1','employee_id':'1','team_lead':'Lead','full_name':'U1'}
+  first=create_request(self.s,{'type':'Yurt Giriş Saati','note':'22:30','start_date':None,'end_date':None,'generated_from':'dorm','generated_ref':'u1::yurt'})
+  self.assertEqual((first['status'],first['queue'],first['start_date']),('Beklemede','TL',None))
+  supersede_generated(self.s,'dorm','u1::yurt');second=create_request(self.s,{'type':'Yurt Giriş Saati','note':'23:00','generated_from':'dorm','generated_ref':'u1::yurt'})
+  self.assertEqual(next(r for r in self.s['trk_requests'] if r['id']==first['id'])['status'],'Güncellendi')
+  self.s['profile']={'position':'tl','username':'lead','full_name':'Lead'};second=act(self.s,second,'forward')
+  self.s['profile']={'position':'wfm','username':'planner1'};second=act(self.s,second,'apply');self.assertEqual(second['status'],'Onaylandı')
+  issues=collect_inputs(self.s)[4];self.assertFalse([i for i in issues if 'Onaylı talep' in i['Sorun']])
+ def test_night_request_always_uses_rule_night_window(self):
+  from ortak.talep_servisi import create_request
+  self.s['shift_rules']['general'].update(night_window_start='00:00',night_window_end='08:00')
+  self.s['profile']={'position':'agent','username':'u1','employee_id':'1','team_lead':'Lead','full_name':'U1'}
+  from unittest.mock import patch
+  with patch('ortak.kesin_kayit_deposu.night_capacity_check'),patch('ortak.kesin_kayit_deposu.store_night_request',side_effect=lambda state,req:req):
+   req=create_request(self.s,{'type':'Gece Vardiyası Talebi','start_date':str(DAY),'overtime_start':'02:00','overtime_end':'05:00'})
+  self.assertEqual((req['overtime_start'],req['overtime_end']),('00:00','08:00'))
+ def test_personnel_requests_cannot_be_backdated(self):
+  from ortak.talep_servisi import create_request
+  self.s['profile']={'position':'agent','username':'u1','employee_id':'1','team_lead':'Lead','full_name':'U1'}
+  with self.assertRaisesRegex(ValueError,'bugün veya ileriki'):create_request(self.s,{'type':'Yıllık İzin Talebi','start_date':str(DAY-timedelta(days=1)),'end_date':str(DAY)})
+  self.assertEqual(create_request(self.s,{'type':'Yıllık İzin Talebi','start_date':str(DAY)})['start_date'],str(DAY))
+  with self.assertRaisesRegex(ValueError,'bugün veya ileriki'):create_request(self.s,{'type':'Mesai Talebi','start_date':str(DAY-timedelta(days=1)),'overtime_start':'17:00','overtime_end':'20:00'})
+ def _agent(self,work_type='fulltime'):
+  self.s['profile']={'position':'agent','username':'u1','employee_id':'1','team_lead':'Lead','full_name':'U1','work_type':work_type}
+ def _approve(self,req):
+  from ortak.talep_servisi import act
+  self.s['profile']={'position':'tl','username':'lead','full_name':'Lead'};req=act(self.s,req,'forward')
+  self.s['profile']={'position':'wfm','username':'planner1'};return act(self.s,req,'apply')
+ def test_shift_request_below_minimum_hours_is_rejected_with_minimum(self):
+  from ortak.talep_servisi import create_request,shift_request_problem
+  self.s['shift_rules']['work_type']['fulltime']['min_shift_hours']=4;self._agent()
+  self.assertIn('en az 4 saat',shift_request_problem(self.s,'fulltime','09:00','12:00'))
+  self.assertIsNone(shift_request_problem(self.s,'fulltime','22:00','02:00'))
+  with self.assertRaisesRegex(ValueError,'en az 4 saat'):create_request(self.s,{'type':'Vardiya Talebi','start_date':str(DAY),'overtime_start':'09:00','overtime_end':'12:00'})
+ def test_approved_shift_and_off_requests_become_planning_sources(self):
+  from ortak.talep_servisi import create_request
+  from modules.vardiya_plani.planlama_verileri import collect_inputs
+  self.s['shift_rules']['work_type']['fulltime']['min_shift_hours']=4;self._agent()
+  shift=create_request(self.s,{'type':'Vardiya Talebi','start_date':str(DAY),'overtime_start':'10:00','overtime_end':'16:30'});self._agent()
+  off=create_request(self.s,{'type':'OFF Talebi','start_date':str(DAY+timedelta(days=1))})
+  self._approve(shift);self._approve(off)
+  fixed={(r['date'],r['shift_code']):r for r in collect_inputs(self.s)[1] if r['employee_id']=='1' and r['source']=='approved_request'}
+  self.assertEqual((fixed[(str(DAY),'WORK')]['start'],fixed[(str(DAY),'WORK')]['end']),('10:00','16:30'))
+  self.assertIn((str(DAY+timedelta(days=1)),'OFF'),fixed)
+ def test_academy_staff_cannot_request_unpaid_leave(self):
+  from ortak.talep_servisi import create_request
+  self._agent('akademi')
+  with self.assertRaisesRegex(ValueError,'ücretsiz izin'):create_request(self.s,{'type':'Ücretsiz İzin Talebi','start_date':str(DAY)})
+  self._agent('fulltime');self.assertEqual(create_request(self.s,{'type':'Ücretsiz İzin Talebi','start_date':str(DAY)})['status'],'Beklemede')
  def test_language_plan_approval_keeps_other_language_publication(self):
   from ortak.yayin_onaylari import submit,vote
   from modules.vardiya_plani.planlama_verileri import collect_inputs,fingerprint

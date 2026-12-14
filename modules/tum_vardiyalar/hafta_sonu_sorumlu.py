@@ -26,12 +26,17 @@ def render():
             ]
         )
 
-        st.data_editor(
-            demo,
-            use_container_width=True,
-            hide_index=True,
-            num_rows="dynamic",
-            key="weekend_owner_editor",
-        )
+        # Müşteri Temsilcisi listeyi yalnızca izleyici modda görür; düzenleme alanı açılmaz.
+        if (st.session_state.get("profile") or {}).get("position") == "agent":
+            st.caption("İzleyici mod: listeyi görüntüleyebilirsin, düzenleme yapamazsın.")
+            st.dataframe(demo, use_container_width=True, hide_index=True)
+        else:
+            st.data_editor(
+                demo,
+                use_container_width=True,
+                hide_index=True,
+                num_rows="dynamic",
+                key="weekend_owner_editor",
+            )
 
     render_edit_placeholder("Hafta Sonu Sorumlu Düzenleme")

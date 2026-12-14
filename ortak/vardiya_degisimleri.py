@@ -55,6 +55,10 @@ def validate_changes(state,changes,kind,reason,current=None,submitting=False,rep
         from ortak.personel_deposu import list_people
         people.update({str(e['employee_id']):e for e in list_people(state,True) if str(e['employee_id']) in missing})
     profile=state.get('profile') or {};before=[];after=[]
+    if submitting and kind in {'Erken çıkış','Geç giriş'}:
+        # Geçmiş günler için erken çıkış / geç giriş talebi açılamaz; bugün ve sonrası serbest.
+        from ortak.demo_zamani import today
+        if any(str(day)<today(state).isoformat() for _,day in keys):raise ValueError('Erken çıkış / geç giriş talebi yalnızca bugün veya ileriki günler için oluşturulabilir.')
     for key,new in zip(keys,changes):
         if key not in bykey:raise ValueError('Yalnızca yayınlanmış bir gün değiştirilebilir.')
         old=bykey[key];person=people.get(key[0],{})

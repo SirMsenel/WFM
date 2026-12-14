@@ -10,12 +10,14 @@ def render():
 
 
 def render_overtime():
-    from datetime import datetime,time
-    from zoneinfo import ZoneInfo
+    from datetime import time
     from ortak.talep_servisi import create_request
     s=st.session_state
     if s['profile'].get('position')!='agent':st.info('Ek mesai talebini personel kendi hesabından iletir.');return
-    a,b,c=st.columns(3);day=a.date_input('Ek mesai günü',datetime.now(ZoneInfo('Europe/Istanbul')).date(),key='all_overtime_day');start=b.time_input('Ek mesai başlangıcı',time(17),key='all_overtime_start');end=c.time_input('Ek mesai bitişi',time(20),key='all_overtime_end');reason=st.text_area('Ek mesai gerekçesi',key='all_overtime_reason')
+    from ortak.demo_zamani import today as active_today
+    today=active_today(s)  # Ek mesai geriye dönük talep edilemez.
+    a,b,c=st.columns(3);day=a.date_input('Ek mesai günü',today,min_value=today,key='all_overtime_day');start=b.time_input('Ek mesai başlangıcı',time(17),key='all_overtime_start');end=c.time_input('Ek mesai bitişi',time(20),key='all_overtime_end');reason=st.text_area('Ek mesai gerekçesi',key='all_overtime_reason')
+    st.caption('Ek mesai yalnızca bugün veya ileriki günler için talep edilebilir.')
     if st.button('Ek Mesai Talebini İlet',key='all_overtime_send'):
         try:
             if start is None or end is None:raise ValueError('Saatleri doldurun.')

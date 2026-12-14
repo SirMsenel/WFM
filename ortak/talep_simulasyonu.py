@@ -39,7 +39,7 @@ def _publication_decision(req,bykey,identities,start,end,actor):
     for day in relevant:
         row=bykey.get((eid,day))
         fits=bool(row and row.get('shift_code')==code)
-        if fits and code in {'GECE','MESAI'}:
+        if fits and code in {'GECE','MESAI','WORK'}:
             for field in ('start','end'):
                 requested=req.get(field) or req.get(field+'_time') or req.get('overtime_'+field)
                 if requested and str(row.get(field))[:5]!=str(requested)[:5]:

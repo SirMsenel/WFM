@@ -12,7 +12,38 @@ from ortak.calisma_alani_deposu import get_requests, put_request, save_keys
 TERMINAL = {"Uygulandı", "Reddedildi", "İptal Edildi", "Güncellendi"}
 TYPE_LABELS = {"Gece Vardiyası Talebi":"Gece vardiyası", "Mesai Talebi":"Ek mesai", "Yıllık İzin Talebi":"Yıllık izin",
                "Genel Talep":"Genel talep", "Vardiya Değişim Talebi":"Vardiya değişimi", "Ders Programı":"Ders programı",
-               "Sınav Takvimi":"Sınav bildirimi", "Bayram Talebi":"Bayram izni"}
+               "Sınav Takvimi":"Sınav bildirimi", "Bayram Talebi":"Bayram izni",
+               "Yurt Giriş Saati":"Yurt giriş saati", "Vardiya Talebi":"Vardiya talebi", "OFF Talebi":"OFF talebi"}
+
+
+# Takip > Talep İlet ve Tüm Vardiyalar > Ek Mesai'den personelin açtığı talepler geriye dönük olamaz.
+# Rapor (TL girişi) ve ders/sınav/bayram bildirimleri bu kurala tabi değildir.
+NO_BACKDATED_TYPES = {"Yıllık İzin Talebi", "Evlilik İzni Talebi", "Mazeret İzni Talebi", "Ücretsiz İzin Talebi",
+                      "Doğum İzni Talebi", "Gece Vardiyası Talebi", "Genel Talep", "Mesai Talebi",
+                      "Vardiya Talebi", "OFF Talebi"}
+
+
+def shift_request_problem(state, work_type, start, end):
+    """Vardiya talebinin süresini Vardiya Kuralları'ndaki "En az vardiya" değeriyle karşılaştırır.
+
+    Sorun yoksa None, varsa personele gösterilecek mesajı döndürür. Bitiş başlangıçtan
+    küçükse vardiya gece yarısını geçer.
+    """
+    if not start or not end:
+        return "Vardiya başlangıç ve bitiş saatini seçin."
+    try:
+        a = int(str(start)[:2]) * 60 + int(str(start)[3:5])
+        b = int(str(end)[:2]) * 60 + int(str(end)[3:5])
+    except ValueError:
+        return "Saatleri SS:DD biçiminde girin."
+    if a == b:
+        return "Başlangıç ve bitiş aynı olamaz."
+    hours = ((b - a) % 1440) / 60
+    rule = ((state.get("shift_rules") or {}).get("work_type") or {}).get(str(work_type or "").lower(), {})
+    minimum = float(rule.get("min_shift_hours", 4))
+    if hours < minimum:
+        return f"Talep edilen vardiya {hours:g} saat. Çalışma grubun için vardiya en az {minimum:g} saat olmalı."
+    return None
 
 
 def is_terminal(request):
@@ -69,13 +100,28 @@ def create_request(state, payload, attachment=None):
         night_capacity_check(state,profile.get('employee_id'),request.get('start_date'),request.get('end_date') or request.get('start_date'))
     if typ not in TYPE_LABELS:
         raise ValueError("Geçerli bir talep türü seçin.")
-    if typ != "Ders Programı":
+    if typ not in {"Ders Programı","Yurt Giriş Saati"}:
         start = pd.to_datetime(request.get("start_date"), errors="coerce")
         end = pd.to_datetime(request.get("end_date") or request.get("start_date"), errors="coerce")
         if pd.isna(start) or pd.isna(end) or start > end or (end-start).days > 366:
             raise ValueError("Geçerli bir başlangıç/bitiş tarihi girin (en fazla 367 gün).")
         request.update(start_date=str(start.date()), end_date=str(end.date()))
-    if typ in {"Mesai Talebi", "Gece Vardiyası Talebi"}:
+        if typ in NO_BACKDATED_TYPES:
+            from ortak.demo_zamani import today
+            if start.date() < today(state):
+                raise ValueError("Talepler yalnızca bugün veya ileriki günler için oluşturulabilir.")
+    if typ == "Gece Vardiyası Talebi":
+        # Gece saatleri kuraldan gelir; formdan gelen farklı saatler dikkate alınmaz.
+        general = (state.get("shift_rules") or {}).get("general", {})
+        request.update(overtime_start=general.get("night_window_start", "00:00"),
+                       overtime_end=general.get("night_window_end", "08:00"))
+    if typ == "Ücretsiz İzin Talebi" and str(profile.get("work_type") or "").lower() == "akademi":
+        raise ValueError("Akademi personeli ücretsiz izin talep edemez.")
+    if typ == "Vardiya Talebi":
+        problem = shift_request_problem(state, profile.get("work_type"), request.get("overtime_start"), request.get("overtime_end"))
+        if problem:
+            raise ValueError(problem)
+    if typ in {"Mesai Talebi", "Gece Vardiyası Talebi", "Vardiya Talebi"}:
         from modules.vardiya_plani.vardiya_motoru import bounds
         bounds({"date":request['start_date'],"shift_code":"WORK","start":request.get("overtime_start"),"end":request.get("overtime_end")})
     if typ=="Vardiya Değişim Talebi" and not str(request.get("note","")).strip():raise ValueError("Vardiya değişimi gerekçesi gerekli.")

@@ -16,7 +16,8 @@ def render_fixed_records(code,year,month):
     people=[p for p in (list_people(state,True) if state.get('all_include_inactive') else get_people(state)) if str(p['employee_id']) in {r['employee_id'] for r in rows}]
     if rows:render_calendar(rows,people,start,end,key='fixed_calendar_'+code)
     else:st.info('Seçili ayda kayıt yok.')
-    if code=='GECE':
+    # Gece eksikleri planlama bilgisidir; Müşteri Temsilcisi yalnızca takvimi görür.
+    if code=='GECE' and (state.get('profile') or {}).get('position')!='agent':
         from ortak.gece_kontrolleri import night_gaps
         try:
             missing=night_gaps(state)

@@ -24,7 +24,9 @@ def make_state(path,auth):
   db.executemany('INSERT INTO users(username,password_hash,employee_id,is_active) VALUES(?,?,?,?)',[(f'u{i}','!none',i,1) for i in [1,2,3]])
  ensure_identity(auth)
  with sqlite3.connect(auth) as db:db.execute("UPDATE employees SET sicil_no='SC001' WHERE employee_id=1")
- state={'workspace_db_path':str(path),'auth_db_path':str(auth),'profile':{'position':'tl','username':'lead','full_name':'Lead','manager':'Manager'},'shift_rules':rules(),'plan_ctx':{'start':DAY,'end':DAY+timedelta(days=1)},'plan_ctx_confirmed':True,'sp_staffing_result_df':demand(days=2),'planning_languages':{'tr':True,'en':True,'ar':True}}
+ state={'workspace_db_path':str(path),'auth_db_path':str(auth),'profile':{'position':'tl','username':'lead','full_name':'Lead','manager':'Manager'},'shift_rules':rules(),'plan_ctx':{'start':DAY,'end':DAY+timedelta(days=1)},'plan_ctx_confirmed':True,'sp_staffing_result_df':demand(days=2),'planning_languages':{'tr':True,'en':True,'ar':True},
+        # Talepler geriye dönük açılamadığından test günü DAY 'bugün' kabul edilir.
+        'demo_clock_enabled':True,'demo_clock_date':str(DAY),'demo_clock_time':'08:00'}
  state['employees_cache']=[p for p in list_people(state) if p['position']=='agent'];return state
 
 

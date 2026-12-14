@@ -30,6 +30,7 @@ def planning_problem(state,context=None,employees=None):
         a,b=r.get('start_date'),r.get('end_date') or r.get('start_date')
         relevant=bool(a and b and str(a)<=end and start<=str(b))
         if not a and r.get('type')=='Ders Programı':relevant=any(t in str(r.get('generated_ref','')) for t in terms)
+        if not a and r.get('type')=='Yurt Giriş Saati':relevant=True  # Dönemden bağımsız, her planı etkiler.
         if relevant:requests.append({'Kayıt':r['id'],'Personel':r.get('created_by_name',r.get('created_by')),'Talep':r.get('type'),'Başlangıç':a or 'Dönemlik','Bitiş':b or 'Dönemlik','Durum':r.get('status'),'Onay beklenen':(', '.join(t for t in r.get('assigned_tls',[]) if t not in r.get('tl_approvals',[])) if r.get('queue') in {'TL','TL_SWAP'} else 'Planlama')})
     bypass=state.get('planning_bypass',{}).get(start+'|'+end)
     acknowledged = set((bypass or {}).get('requests', []))

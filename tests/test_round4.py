@@ -26,7 +26,8 @@ def profile_frame(start=DAY):
 def state():
  people=[dict(emp(),language='tr',team_lead='Lead'),dict(emp('2'),language='en',team_lead='Other')]
  return {'employees_cache':people,'shift_rules':rules(),'plan_ctx':{'start':DAY,'end':DAY},'plan_ctx_confirmed':True,'sp_staffing_result_df':demand(),
-         'planning_languages':{'tr':True,'en':False,'ar':False},'plan_group_priority':list(rules()['work_type']),'profile':{'position':'wfm','username':'planner'}}
+         'planning_languages':{'tr':True,'en':False,'ar':False},'plan_group_priority':list(rules()['work_type']),'profile':{'position':'wfm','username':'planner'},
+         'demo_clock_enabled':True,'demo_clock_date':str(DAY),'demo_clock_time':'08:00'}
 
 
 def draft(s):
