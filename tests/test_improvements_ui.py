@@ -34,7 +34,7 @@ sections('nav',{'A':a,'B':b})
         at.session_state['profile']={'position':'tl','full_name':'Lead','username':'lead'}
         at.session_state['trk_requests']=[{'id':'REQ-ABC','created_by':'agent','created_by_name':'Personel','assigned_tls':['Lead'],
                                          'queue':'TL','status':'Beklemede','type':'Yıllık İzin Talebi','start_date':'2026-11-09',
-                                         'end_date':'2026-11-09','note':'İzin','created_at':'2026-11-01','version':1,'events':[]}]
+                                         'end_date':'2026-11-13','note':'İzin','created_at':'2026-11-01','version':1,'events':[]}]
         at.run()
         self.assertFalse(at.exception)
         self.assertFalse(list(at.selectbox))

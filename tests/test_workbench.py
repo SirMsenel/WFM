@@ -31,7 +31,8 @@ class RequestFlowTests(unittest.TestCase):
     def wfm(self):
         return {'position':'wfm','username':'planner','full_name':'Planlama'}
     def test_persistent_personnel_lead_planner_lifecycle(self):
-        req=create_request(self.state,self.payload)
+        # 5 günlük izin takım liderinin gün sınırını (3) aşar ve planlamaya iletilir.
+        req=create_request(self.state,{**self.payload,'end_date':'2026-11-13'})
         lead={'profile':self.lead(),'workspace_db_path':str(self.db)}
         req=refresh(lead)[0]
         req=act(lead,req,'forward','Planlama kontrolü uygundur')
@@ -87,7 +88,8 @@ class RequestFlowTests(unittest.TestCase):
         self.assertEqual(req['queue'],'TL_SWAP')
         self.state['profile']=self.lead('Lead Two')
         req=act(self.state,req,'forward')
-        self.assertEqual(req['queue'],'WFM')
+        # İki liderin onayıyla değişim sonuçlanır; planlamaya gitmez.
+        self.assertEqual((req['status'],req['queue']),('Onaylandı','Closed'))
         self.assertEqual(len(req['tl_approvals']),2)
     def test_identity_is_taken_from_authenticated_profile(self):
         req=create_request(self.state,{**self.payload,'created_by':'someone_else','employee_id':'999'})

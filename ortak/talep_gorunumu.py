@@ -4,7 +4,7 @@ import pandas as pd
 import streamlit as st
 from ortak.durum_renkleri import badge,cell_style
 
-from ortak.talep_servisi import TYPE_LABELS, is_terminal, act, refresh, visible
+from ortak.talep_servisi import TYPE_LABELS, is_terminal, act, refresh, visible, ends_at_tl, tl_leave_limit
 
 
 def formatted(value, clock=False):
@@ -49,6 +49,12 @@ def render_detail(req,key):
     for offset in range(0,len(fields),2):
         for col,(label,value) in zip(st.columns(2),fields[offset:offset+2]):
             col.markdown('<div style="padding:13px 16px;margin:5px 0;background:#f4f8fb;border:1px solid #dce7ee;border-radius:12px"><small style="color:#6b8798">'+escape(label)+'</small><div style="font-weight:650;color:#35566b;margin-top:6px;overflow-wrap:anywhere">'+escape(str(value))+'</div></div>',unsafe_allow_html=True)
+    from ortak.talep_karti import html as change_cards
+    cards_html=change_cards(st.session_state,req)
+    if cards_html:st.markdown(cards_html,unsafe_allow_html=True)
+    if not is_terminal(req):
+        if ends_at_tl(st.session_state,req):st.caption('Bu talep takım lideri onayıyla sonuçlanır; planlamaya iletilmez.')
+        elif req.get('type')=='Yıllık İzin Talebi':st.caption(f'{tl_leave_limit(st.session_state)} günü aşan yıllık izin, takım lideri onayından sonra planlamaya iletilir.')
     st.markdown('#### Personelin Açıklaması')
     st.info(req.get('note') or 'Açıklama eklenmemiş.')
     attachment=req.get('attachment') or {}
@@ -58,9 +64,6 @@ def render_detail(req,key):
         if 'Saat' in frame and any(c in frame for c in ['Pazartesi','Salı','Çarşamba']):
             frame=frame.melt(id_vars='Saat',var_name='Gün',value_name='Ders');frame=frame[frame.Ders.astype(str).str.strip()!=''][['Gün','Saat','Ders']]
         st.dataframe(frame,hide_index=True,use_container_width=True)
-    if req.get('resolved_assignments'):
-        st.markdown('#### Onaylanan Vardiya Değişimi')
-        st.dataframe(req['resolved_assignments'],hide_index=True,use_container_width=True)
     if req.get('decision_note'):
         st.markdown('#### Değerlendirme Sonucu');st.write(req['decision_note'])
     with st.expander('İşlem Geçmişini Göster'):
@@ -134,7 +137,9 @@ def render_center(audience='all', key='requests'):
         action = None
         a,b = st.columns(2)
         if tl_action or wfm_action:
-            if a.form_submit_button('Onayla ve Planlamaya İlet' if tl_action else 'Onayla ve Plana Al'):
+            tl_label='Onayla ve Sonuçlandır' if ends_at_tl(state,req) and len(req.get('assigned_tls',[]))-len(req.get('tl_approvals',[]))<=1 else 'Onayla ve Planlamaya İlet'
+            if ends_at_tl(state,req) and tl_label!='Onayla ve Sonuçlandır':tl_label='Onayla (diğer lider bekleniyor)'
+            if a.form_submit_button(tl_label if tl_action else 'Onayla ve Plana Al'):
                 action = 'forward' if tl_action else 'apply'
             if b.form_submit_button('Gerekçeyle Reddet'):
                 action = 'reject'
@@ -145,7 +150,8 @@ def render_center(audience='all', key='requests'):
         try:
             act(state,req,action,note)
             from ortak.planlama import REQUEST_CODES
-            if action=='apply' and (req.get('type') in REQUEST_CODES or req.get('type') in {'Vardiya Değişim Talebi','Erken Çıkış Talebi','Geç Giriş Talebi'}):state['request_notice']='Onay kaydedildi. Yayınlanmış değişiklikler takvime uygulandı; gece ve izin kayıtları planlamanın kaynak listesine alındı.'
+            if action=='forward' and ends_at_tl(state,req) and len(req.get('assigned_tls',[]))-len(req.get('tl_approvals',[]))<=1:state['request_notice']='Talep onaylandı ve takım liderinde sonuçlandı.'+(' Vardiya değişimi yayınlanan plana uygulandı.' if req.get('type')=='Vardiya Değişim Talebi' else ' Kayıt planlamanın kaynak listesine alındı.')
+            elif action=='apply' and (req.get('type') in REQUEST_CODES or req.get('type') in {'Vardiya Değişim Talebi','Erken Çıkış Talebi','Geç Giriş Talebi'}):state['request_notice']='Onay kaydedildi. Yayınlanmış değişiklikler takvime uygulandı; gece ve izin kayıtları planlamanın kaynak listesine alındı.'
             elif action=='apply':state['request_notice']='Talep onaylandı. Okul kayıtları uygunluk kontrolünde kullanılır; genel talepler vardiya ataması oluşturmaz.'
             else:state['request_notice']='Talebin durumu güncellendi.'
             st.rerun()

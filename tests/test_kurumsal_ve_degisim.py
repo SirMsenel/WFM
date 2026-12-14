@@ -43,16 +43,16 @@ class IntegrationTests(unittest.TestCase):
   self.s['published_shift_plan']=[row('1',DAY,'OFF',None,None),row('2',DAY,'WORK','08:00','17:00'),row('1',DAY+timedelta(days=1),'WORK','08:00','17:00'),row('2',DAY+timedelta(days=1),'OFF',None,None)];save_keys(self.s)
   self.s['profile']={'position':'agent','employee_id':'1','username':'u1','full_name':'Person A','team_lead':'Lead'}
   req=create_request(self.s,{'type':'Vardiya Değişim Talebi','start_date':str(DAY),'end_date':str(DAY+timedelta(days=1)),'targets':[self.s['employees_cache'][1]],'note':'Dengeli OFF değişimi','swap_dates':[str(DAY),str(DAY+timedelta(days=1))]})
-  self.s['profile']={'position':'tl','username':'lead','full_name':'Lead'};req=act(self.s,req,'forward')
-  self.s['profile']={'position':'wfm','username':'planner'};return req
+  # Vardiya değişimi takım liderinde sonuçlanır: liderin onayı yayınlanan plana uygular.
+  self.s['profile']={'position':'tl','username':'lead','full_name':'Lead'};return req
  def test_approved_swap_changes_published_rows_with_audit_in_one_transaction(self):
-  req=self.swap_request();new=act(self.s,req,'apply')
+  req=self.swap_request();new=act(self.s,req,'forward')
   self.assertEqual(new['status'],'Uygulandı');self.assertTrue(new['change_id'])
   self.assertEqual(next(r for r in self.s['published_shift_plan'] if r['employee_id']=='1' and r['date']==str(DAY))['shift_code'],'WORK')
   with connect(self.s['workspace_db_path']) as db:self.assertEqual(db.execute('SELECT COUNT(*) FROM shift_change_batches').fetchone()[0],1)
  def test_stale_request_rolls_back_published_change(self):
   req=self.swap_request();old=copy.deepcopy(self.s['published_shift_plan']);changed=dict(req);changed['events']=req['events']+[{'action':'Another reviewer'}];put_request(changed,req['version'],self.s['workspace_db_path'])
-  with self.assertRaises(ValueError):act(self.s,req,'apply')
+  with self.assertRaises(ValueError):act(self.s,req,'forward')
   self.assertEqual(self.s['published_shift_plan'],old)
   with connect(self.s['workspace_db_path']) as db:self.assertEqual(db.execute('SELECT COUNT(*) FROM shift_change_batches').fetchone()[0],0)
  def test_agent_cannot_submit_sick_report(self):

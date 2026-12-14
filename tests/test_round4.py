@@ -137,6 +137,8 @@ class PublicationTests(unittest.TestCase):
   with self.assertRaises(ValueError):publish_plan(other,result)
  def test_pending_tl_request_blocks_then_approved_leave_is_automatically_placed(self):
   self.s['profile']={'position':'agent','username':'u1','employee_id':'1','full_name':'Person 1','team_lead':'Lead'}
+  # Gün sınırı 0: bu izin planlamaya kadar gider.
+  self.s['shift_rules'].setdefault('request_routing',{})['tl_annual_leave_max_days']=0
   req=create_request(self.s,{'type':'Yıllık İzin Talebi','start_date':str(DAY),'end_date':str(DAY),'note':'İzin'})
   self.assertEqual(planning_problem(self.s)['kind'],'requests')
   self.s['profile']={'position':'tl','username':'lead','full_name':'Lead'};req=act(self.s,req,'forward')
@@ -151,7 +153,8 @@ class PublicationTests(unittest.TestCase):
   req=create_request(s,{'type':'Vardiya Değişim Talebi','start_date':str(DAY),'end_date':str(DAY),'note':'Swap','targets':[{'employee_id':'2','full_name':'Person 2','team_lead':'Other'}]})
   s['profile']={'position':'tl','username':'lead','full_name':'Lead'};req=act(s,req,'forward')
   s['profile']={'position':'tl','username':'other','full_name':'Other'};req=act(s,req,'forward')
-  s['profile']={'position':'wfm','username':'planner'};req=act(s,req,'apply')
+  # Taslak üzerindeki değişim, iki liderin onayıyla sonuçlanır; planlamaya gitmez.
+  self.assertEqual((req['status'],req['queue']),('Onaylandı','Closed'))
   self.assertEqual(len(req['resolved_assignments']),2)
   fixed=collect_inputs(s)[1];swapped={r['employee_id']:r for r in fixed if r['source']=='approved_request'}
   self.assertEqual(swapped['1']['start'],'09:00');self.assertEqual(swapped['2']['start'],'08:00')

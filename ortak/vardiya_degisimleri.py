@@ -37,7 +37,7 @@ def check_conservation(before,after):
     if signatures(before)!=signatures(after):raise ValueError('Yeni vardiyalar aynı günün mevcut saatlerinden alınmalı. Serbest saat değişikliği vardiya değişimi değildir.')
 
 
-def validate_changes(state,changes,kind,reason,current=None,submitting=False,report_authorized=False):
+def validate_changes(state,changes,kind,reason,current=None,submitting=False,report_authorized=False,request_authorized=False):
     role=(state.get('profile') or {}).get('position')
     if not (submitting and role=='agent'):require(state,'vardiya_degistir')
     if kind not in {'Vardiya değişimi','Planlama düzeltmesi','Erken çıkış','Geç giriş','Rapor','Yıllık izin','Mazeret izni'}:raise ValueError('Geçersiz değişiklik türü.')
@@ -63,7 +63,8 @@ def validate_changes(state,changes,kind,reason,current=None,submitting=False,rep
         if key not in bykey:raise ValueError('Yalnızca yayınlanmış bir gün değiştirilebilir.')
         old=bykey[key];person=people.get(key[0],{})
         if role=='agent' and kind!='Vardiya değişimi' and str(profile.get('employee_id'))!=key[0]:raise ValueError('Yalnızca kendi vardiyan için talep oluşturabilirsin.')
-        if profile.get('position')=='tl' and person.get('team_lead')!=profile.get('full_name'):raise ValueError('Yalnızca kendi ekibinin vardiyasını değiştirebilirsin.')
+        # Tüm ilgili liderlerin onayladığı talepte son onaylayan lider karşı takımın satırını da uygular.
+        if profile.get('position')=='tl' and not request_authorized and person.get('team_lead')!=profile.get('full_name'):raise ValueError('Yalnızca kendi ekibinin vardiyasını değiştirebilirsin.')
         row={**old,'shift_code':new.get('shift_code',old['shift_code']),'start':new.get('start'),'end':new.get('end')}
         from modules.vardiya_plani.vardiya_motoru import NON_WORK
         if row['shift_code'] in NON_WORK:row.update(start=None,end=None)
@@ -98,8 +99,10 @@ def validate_changes(state,changes,kind,reason,current=None,submitting=False,rep
     return before,after
 
 
-def apply_changes(state,changes,kind,reason,request_update=None,proposal_update=None):
-    if (state.get("profile") or {}).get("position")!="wfm":raise ValueError("Yayınlanmış vardiya yalnızca Planlama onayıyla değiştirilebilir.")
+def apply_changes(state,changes,kind,reason,request_update=None,proposal_update=None,request_authorized=False):
+    position=(state.get("profile") or {}).get("position")
+    request_authorized=request_authorized and position=='tl' and kind=='Vardiya değişimi' and request_update is not None
+    if position!="wfm" and not request_authorized:raise ValueError("Yayınlanmış vardiya yalnızca Planlama onayıyla değiştirilebilir.")
     path=state['workspace_db_path'];init_governance(path)
     with connect(path) as db:
         db.execute('BEGIN IMMEDIATE')
@@ -125,7 +128,10 @@ def apply_changes(state,changes,kind,reason,request_update=None,proposal_update=
             if original['status']!='Planlama onayı' or original['changes']!=changes or original['kind']!=kind or original['reason']!=reason:raise ValueError('Talep içeriği değişti; yeniden kontrol edin.')
             if original['before']!=[actual.get((str(r['employee_id']),str(r['date']))) for r in changes]:raise ValueError('Vardiyalar talep sonrası değişmiş; talebi yeniden oluşturun.')
             report_authorized=kind=='Rapor' and original['requester'].get('position')=='tl'
-        before,after=validate_changes(state,changes,kind,reason,current,report_authorized=report_authorized)
+        if request_authorized:
+            tls={str(x).casefold() for x in original_request.get('assigned_tls',[])}
+            if str(state['profile'].get('full_name','')).casefold() not in tls or not tls<={str(x).casefold() for x in request_update[0].get('tl_approvals',[])}:raise ValueError('Vardiya değişimi için tüm ilgili takım liderlerinin onayı gerekli.')
+        before,after=validate_changes(state,changes,kind,reason,current,report_authorized=report_authorized,request_authorized=request_authorized)
         from ortak.talep_servisi import now
         ident='CHG-'+uuid4().hex[:12]
         people={str(e['employee_id']):e for e in state.get('employees_cache',[])}

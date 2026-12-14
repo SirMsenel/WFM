@@ -125,7 +125,8 @@ class NightCapacityTests(Base):
   with self.assertRaisesRegex(ValueError,'dolu'):create_request(self.s,self.payload)
   self.lead();act(self.s,req,'reject','Uygun değil');self.agent('2');self.assertTrue(create_request(self.s,self.payload)['id'])
  def test_approved_night_appears_in_source_calendar_and_night_gaps(self):
-  self.agent();req=create_request(self.s,self.payload);self.lead();req=act(self.s,req,'forward');self.planner();act(self.s,req,'apply')
+  self.agent();req=create_request(self.s,self.payload);self.lead();req=act(self.s,req,'forward')
+  self.assertEqual((req['status'],req['queue']),('Onaylandı','Closed'))
   rows=fixed_calendar_rows(self.s,DAY,DAY);self.assertEqual(len(rows),1);self.assertEqual(rows[0]['shift_code'],'GECE');self.assertEqual(rows[0]['end'],'08:00')
   from ortak.gece_kontrolleri import night_gaps
   self.s['plan_ctx']={'start':DAY,'end':DAY};self.assertFalse(night_gaps(self.s))

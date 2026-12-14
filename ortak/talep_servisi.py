@@ -46,6 +46,25 @@ def shift_request_problem(state, work_type, start, end):
     return None
 
 
+# Bu talepler takım liderinin onayıyla sonuçlanır, planlamaya gitmez. Yıllık izin
+# yalnızca kural ekranındaki gün sınırına kadar takım liderinde biter.
+TL_FINAL_TYPES = {"Vardiya Değişim Talebi", "Gece Vardiyası Talebi"}
+
+
+def tl_leave_limit(state):
+    return int(((state.get("shift_rules") or {}).get("request_routing") or {}).get("tl_annual_leave_max_days", 3))
+
+
+def ends_at_tl(state, request):
+    typ = request.get("type")
+    if typ in TL_FINAL_TYPES:
+        return True
+    if typ == "Yıllık İzin Talebi" and request.get("start_date"):
+        days = (pd.Timestamp(request.get("end_date") or request["start_date"]) - pd.Timestamp(request["start_date"])).days + 1
+        return days <= tl_leave_limit(state)
+    return False
+
+
 def is_terminal(request):
     return request.get('queue') == 'Closed' or request.get('status') in TERMINAL
 
@@ -190,6 +209,7 @@ def act(state, request, action, note=""):
         sources={(str(r['employee_id']),str(r['date'])):r for key in ('draft_shift_plan','published_shift_plan') for r in state.get(key,[])}
         if any(sources.get((str(r['employee_id']),str(r['date'])))!=r for r in request['proposed_before']):raise ValueError('Vardiyalar talep sonrası değişmiş; yeni talep oluşturun.')
     new = deepcopy(request)
+    tl_final = False
     if action == "cancel":
         if request.get("created_by") != profile.get("username"):
             raise ValueError("Yalnızca kendi talebinizi geri çekebilirsiniz.")
@@ -207,8 +227,18 @@ def act(state, request, action, note=""):
             approvals = list(dict.fromkeys(request.get("tl_approvals",[])+[profile.get("full_name")]))
             new["tl_approvals"] = approvals
             complete = set(request.get("assigned_tls",[])) <= set(approvals)
-            status,new_queue,label = (("Planlamaya İletildi","WFM","Takım lideri onayladı ve planlamaya iletti") if complete
-                                       else ("Diğer TL Onayı Bekliyor","TL_SWAP","Takım lideri onayladı; diğer lider bekleniyor"))
+            tl_final = complete and ends_at_tl(state, request)
+            if tl_final:
+                if request.get('proposed_before'):
+                    sources={(str(r['employee_id']),str(r['date'])):r for key in ('draft_shift_plan','published_shift_plan') for r in state.get(key,[])}
+                    if any(sources.get((str(r['employee_id']),str(r['date'])))!=r for r in request['proposed_before']):raise ValueError('Vardiyalar talep sonrası değişmiş; yeni talep oluşturun.')
+                if request.get("type")=="Vardiya Değişim Talebi":
+                    from ortak.talep_yerlestirme import resolve_swap
+                    new["resolved_assignments"]=resolve_swap(state,request)
+                status,new_queue,label = "Onaylandı","Closed","Takım lideri onayladı; talep takım liderinde sonuçlandı"
+            else:
+                status,new_queue,label = (("Planlamaya İletildi","WFM","Takım lideri onayladı ve planlamaya iletti") if complete
+                                           else ("Diğer TL Onayı Bekliyor","TL_SWAP","Takım lideri onayladı; diğer lider bekleniyor"))
     elif action in {"apply","reject"} and role in {"wfm","manager","assistant_manager","moderator","planning_manager"} and queue=="WFM":
         if action == "reject" and not note.strip():
             raise ValueError("Ret gerekçesi yazın.")
@@ -224,15 +254,16 @@ def act(state, request, action, note=""):
                last_action_at=now(),decision_note=note.strip())
     new.setdefault("events",[]).append({"at":now(),"actor":profile.get("username"),"actor_name":profile.get("full_name",profile.get("username")),
                                         "action":label,"from":request.get("status"),"to":status,"note":note.strip()})
-    if action=='apply' and new.get('resolved_assignments') and state.get('workspace_db_path'):
+    final = action=='apply' or tl_final
+    if final and new.get('resolved_assignments') and state.get('workspace_db_path'):
         keys={(str(r['employee_id']),str(r['date'])) for r in state.get('published_shift_plan',[])}
         if all((str(r['employee_id']),str(r['date'])) in keys for r in new['resolved_assignments']):
             from ortak.vardiya_degisimleri import apply_changes
-            new['status']='Uygulandı';new['last_action']='Planlama onayladı; yayınlanan vardiyaya uygulandı'
+            new['status']='Uygulandı';new['last_action']=('Takım lideri onayladı; yayınlanan vardiyaya uygulandı' if tl_final else 'Planlama onayladı; yayınlanan vardiyaya uygulandı')
             new['events'][-1].update(to='Uygulandı',action=new['last_action'])
-            apply_changes(state,new['resolved_assignments'],{'Vardiya Değişim Talebi':'Vardiya değişimi','Erken Çıkış Talebi':'Erken çıkış','Geç Giriş Talebi':'Geç giriş','Rapor Bildirimi':'Rapor'}[request['type']],request['note'],request_update=(new,request.get('version',1)))
+            apply_changes(state,new['resolved_assignments'],{'Vardiya Değişim Talebi':'Vardiya değişimi','Erken Çıkış Talebi':'Erken çıkış','Geç Giriş Talebi':'Geç giriş','Rapor Bildirimi':'Rapor'}[request['type']],request['note'],request_update=(new,request.get('version',1)),request_authorized=tl_final)
             return next(r for r in state['trk_requests'] if r['id']==new['id'])
-    if action=='apply' and request.get('type')=='Gece Vardiyası Talebi' and state.get('workspace_db_path'):
+    if final and request.get('type')=='Gece Vardiyası Talebi' and state.get('workspace_db_path'):
         from ortak.calisma_alani_deposu import connect,loads,put_request_in_transaction
         from ortak.kesin_kayit_deposu import night_capacity_check
         with connect(state['workspace_db_path']) as db:
