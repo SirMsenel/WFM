@@ -127,7 +127,9 @@ def plan(state,rows,coverage,people,used=None):
         before=np.maximum(0,net_need[indices]-net_capacity(gross[indices],loss[indices],rates[indices]))
         cost=((shortage-before)*counted).sum(axis=1)
         if explicit_net and protect_net:
-            valid &= ~((shortage>1e-8)&counted&(overlap>0)).any(axis=1)
+            # Yalnızca statünün YENİ açık yarattığı pencereler elenir. Zaten ihtiyacın
+            # altında kalan dilimler yasaklanırsa yemek/molalar kenar dilimlere yığılır.
+            valid &= ~(((shortage-before)>1e-8)&counted&(overlap>0)).any(axis=1)
         if not mandatory:valid &= cost<=1e-8
         ids=np.flatnonzero(valid)
         best=None

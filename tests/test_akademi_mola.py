@@ -38,3 +38,20 @@ class AcademicBreakTests(unittest.TestCase):
   s,p,plan,cov=self.setup_plan();r=s['status_rules']['groups']['akademi'];r.update(break_minutes=1,break_rules=[{'min_hours':0,'max_hours':24,'minutes':6}]);items,_,issues=meal_plan(s,plan,cov,[p]);self.assertFalse(issues);rest=[x for x in items if x['kind']=='Mola'];self.assertEqual(len(rest),6);self.assertTrue(all(pd.Timestamp(x['end'])-pd.Timestamp(x['start'])==pd.Timedelta(minutes=1) for x in rest));assert_complete(s,{'plan':plan,'staff':[p],'breaks':items})
  def test_fractional_minutes_are_not_rounded_down_to_zero(self):
   with self.assertRaises(MolaKuralHatasi):allowance({'break_rules':[{'min_hours':0,'max_hours':24,'minutes':.5}]},4)
+
+
+class MealDistributionTests(unittest.TestCase):
+ def test_meals_stay_near_midshift_when_midday_is_already_short(self):
+  """Öğlen zaten ihtiyacın altındaysa yemekler kenar dilimlere itilmez; shrinkage payı içinde ortada kalır."""
+  s={'status_rules':dict(defaults(),enabled=True,automatic=True,shrinkage_included=True)}
+  people=[emp(str(i),'fulltime') for i in range(1,11)];plan=[row(str(i),start='08:00',end='17:00') for i in range(1,11)]
+  cov=demand(slots=range(1,49));cov['Shrinkage (%)']=30.;cov['Atanan']=cov.Slot.between(17,34).astype(float)*10;cov['İhtiyaç']=cov['Atanan'];cov['Eksik']=0.;cov['Fazla']=0.
+  # 12:00–14:00 arası net ihtiyaç kapasitenin üstünde: bu dilimler statüden önce de açık.
+  cov['Net Agent']=cov.Slot.map(lambda slot:8. if 25<=slot<=28 else (4. if 17<=slot<=34 else 0.))
+  items,_,issues=meal_plan(s,plan,cov,people)
+  meals=[pd.Timestamp(i['start'])+(pd.Timestamp(i['end'])-pd.Timestamp(i['start']))/2 for i in items if i['kind']=='Yemek']
+  self.assertEqual(len(meals),10);self.assertFalse([i for i in issues if i['severity']=='error'])
+  middle=pd.Timestamp(DAY)+pd.Timedelta(hours=12,minutes=30)
+  # Kapasite el verdiği ölçüde ortada; küçük sapmalar kabul, kenara yığılma yok.
+  self.assertGreaterEqual(sum(abs((m-middle).total_seconds())<=60*60 for m in meals),5,meals)
+  self.assertTrue(all(abs((m-middle).total_seconds())<=90*60 for m in meals),meals)

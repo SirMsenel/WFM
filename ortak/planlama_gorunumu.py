@@ -100,21 +100,33 @@ def coverage_summary(result,title='Yerleştirmelerin İhtiyaca Etkisi'):
             return [(DAY_NAMES[pd.Timestamp(day).weekday()],value(rows)) for day,rows in sorted(grouped.items())]
         st.markdown('#### Planlanan Statüler ve Kalan Kapasite')
         missing_items=[{'date':r.get('date'),'value':float(r.get('Eksik (dk)',0))} for r in rights if r.get('date')]
-        meal_days=daily_counts(meal);break_days=daily_counts(breaks);missing_days=daily_counts(missing_items,lambda rows:round(sum(r['value'] for r in rows)));coaching_days=daily_counts(coaching,lambda rows:sum(int(r.get('remaining_capacity',1)) for r in rows))
-        status_values=[('Yemek planı',sum(value for _,value in meal_days),minutes(meal),'#258f94','kişi',meal_days),('Mola planı',sum(value for _,value in break_days),minutes(breaks),'#7c69b0','kişi',break_days),('Shrinkage açığı','—' if any(r.get('Kural hatası') for r in rights) else f"{sum(r['Eksik (dk)'] for r in rights):.0f}",sum(r['Eksik (dk)'] for r in rights),'#c07845','dk',missing_days),('Açık koçluk',sum(value for _,value in coaching_days),minutes(coaching,True),'#398a60','adet',coaching_days)]
-        from ortak.modern_kartlar import breakdown_cards
-        breakdown_cards([(label,f'{count} {unit}',days) for label,count,total,color,unit,days in status_values],
-                        colors=[value[3] for value in status_values],
-                        notes=[f'{total:.0f} dakika' if unit!='dk' else 'Dağıtılamayan süre' for _,_,total,_,unit,_ in status_values])
+        from ortak.modern_kartlar import breakdown_cards,hms
+        meal_days=daily_counts(meal);break_days=daily_counts(breaks);coaching_days=daily_counts(coaching,lambda rows:sum(int(r.get('remaining_capacity',1)) for r in rows))
+        missing_days=[(day,hms(value)) for day,value in daily_counts(missing_items,lambda rows:sum(r['value'] for r in rows))]
+        # Shrinkage açığında kişi sayısı, dağıtılamayan süresi olan benzersiz personeldir.
+        missing_people='—' if any(r.get('Kural hatası') for r in rights) else len({str(r.get('employee_id')) for r in rights if r.get('Eksik (dk)')})
+        status_values=[('Yemek planı',sum(value for _,value in meal_days),minutes(meal),'#258f94','kişi',meal_days),('Mola planı',sum(value for _,value in break_days),minutes(breaks),'#7c69b0','kişi',break_days),('Shrinkage açığı',missing_people,sum(r['Eksik (dk)'] for r in rights),'#c07845','kişi · eksik kalan',missing_days),('Açık koçluk',sum(value for _,value in coaching_days),minutes(coaching,True),'#398a60','adet',coaching_days)]
+        # Solda üstte kişi/adet, altta toplam süre ayrı iç kartlarda durur.
+        breakdown_cards([(label,[(count,unit),(hms(total),'sa : dk : sn')],days) for label,count,total,color,unit,days in status_values],
+                        colors=[value[3] for value in status_values])
         missing_rights=[r for r in rights if r['Eksik (dk)'] or r['Fazla (dk)'] or r.get('Kural hatası')]
         if missing_rights:st.dataframe(pd.DataFrame(missing_rights).drop(columns=['employee_id']).rename(columns={'date':'Tarih'}),hide_index=True,use_container_width=True)
     if 'Shrinkage statü bütçesi' in coverage and 'Mola kaybı' in coverage:
-        from ortak.modern_kartlar import metric_cards
+        from ortak.modern_kartlar import inset_cards,hms
+        # Sütunlar yarım saatlik kişi birimidir; 30 ile çarpınca dakika olur.
         budget_units=float(coverage['Shrinkage statü bütçesi'].sum());planned_units=float(coverage['Mola kaybı'].sum());assigned_units=max(0.,float(pd.to_numeric(coverage.get('Brüt Atanan',coverage['Atanan']),errors='coerce').fillna(0).sum()))
         over=(coverage['Mola kaybı']-coverage['Shrinkage statü bütçesi']).clip(lower=0)
+        idle=(coverage['Shrinkage statü bütçesi']-coverage['Mola kaybı']).clip(lower=0)
         st.markdown('#### Statü Planı Ayrılan Kapasiteye Uygun mu?')
+        st.caption('Yemek, mola ve koçluk için çalışma süresinden bir pay ayrılır. Kartlar bu payın ne kadarının planlandığını, ne kadarının boşta kaldığını ve nerede aşıldığını gösterir.')
         budget_rate=100*budget_units/assigned_units if assigned_units else 0;use_rate=100*planned_units/budget_units if budget_units else (100 if planned_units else 0)
-        metric_cards([('Statülere ayrılan pay',f'%{budget_rate:.1f}'),('Ayrılan payın kullanımı',f'%{use_rate:.1f}'),('Statü süresi bütçeyi aşan dilimler',f'{int((over>1e-8).sum())} / {len(over)}')])
+        idle_rate=100*float(idle.sum())/budget_units if budget_units else 0;over_slots=int((over>1e-8).sum())
+        inset_cards([
+            ('1 · Statüler için ayrılan süre',[(hms(30*budget_units),'sa : dk : sn'),(f'%{budget_rate:.1f}','planlanan çalışmanın payı')]),
+            ('2 · Planlanan statü süresi',[(hms(30*planned_units),'sa : dk : sn'),(f'%{use_rate:.1f}','ayrılan sürenin kullanılan kısmı')]),
+            ('3 · Boşta kalan ayrılan süre',[(hms(30*float(idle.sum())),'sa : dk : sn'),(f'%{idle_rate:.1f}','ayrılan sürenin kullanılmayan kısmı')]),
+            ('4 · Payı aşan statü süresi',[(hms(30*float(over.sum())),'sa : dk : sn'),(f'{over_slots} / {len(over)}','payı aşan yarım saat')]),
+        ],colors=['#258f94','#7c69b0','#398a60','#c07845' if over_slots else '#5878aa'])
         if (over>1e-8).any():st.warning(f'{int((over>1e-8).sum())} yarım saatte planlanan statülerin süresi, o dilime ayrılan süreyi aştı. Bu dilimlerde toplam {30*over.sum():.0f} dakika daha az çağrı karşılama süresi kaldı.')
         else:st.caption('Planlanan statüler seçilen shrinkage bütçesi içinde; kapasiteden ikinci kez düşülmez.')
     workload_efficiency_summary(result)
@@ -123,7 +135,6 @@ def coverage_summary(result,title='Yerleştirmelerin İhtiyaca Etkisi'):
 def workload_efficiency_summary(result,title='Planlanan Süre, Çağrı Kapasitesi ve Verimlilik'):
     """Taslak ve onay ekranlarında aynı, insan-okur süre özetini göster."""
     from modules.vardiya_plani.vardiya_motoru import bounds
-    from ortak.modern_kartlar import metric_cards
     plan=result.get('plan',[]);items=[r for r in result.get('breaks',[]) if r.get('status')!='İptal']
     work_minutes=sum((span[1]-span[0]).total_seconds()/60 for row in plan if (span:=bounds(row)))
     def item_minutes(kind):
@@ -144,13 +155,12 @@ def workload_efficiency_summary(result,title='Planlanan Süre, Çağrı Kapasite
     planned_loss=meal_minutes+break_minutes+coaching_minutes+report_minutes
     call_minutes=max(0.,work_minutes-planned_loss)
     utilization=100*min(call_minutes,net_minutes)/call_minutes if call_minutes else 0.
-    def duration(value):
-        value=max(0,int(round(value)));hours,minutes=divmod(value,60)
-        return f'{hours:,} saat'.replace(',', '.') + (f' {minutes} dakika' if minutes else '') if hours else f'{minutes} dakika'
+    from ortak.modern_kartlar import hms as duration,inset_cards
     st.markdown('#### '+title)
-    cards=[('Planlanan toplam çalışma',duration(work_minutes)),('Net çağrı ihtiyacı',duration(net_minutes)),('Yemek',duration(meal_minutes)),('Mola',duration(break_minutes)),('Koçluk',duration(coaching_minutes)),('Rapor',duration(report_minutes)),('Çağrıya ayrılabilir süre',duration(call_minutes)),('Ortalama kapasite kullanımı',f'%{utilization:.1f}')]
-    metric_cards(cards[:4],centered=True);metric_cards(cards[4:],centered=True)
-    st.caption(f'Koçluk için ayrılabilecek süre {duration(open_coaching)}. Kapasite kullanımı, çağrıya ayrılabilir sürenin net ihtiyacı karşılamak için kullanılan payını gösterir.')
+    unit='sa : dk : sn'
+    cards=[('Planlanan toplam çalışma',[(duration(work_minutes),unit)]),('Net çağrı ihtiyacı',[(duration(net_minutes),unit)]),('Yemek',[(duration(meal_minutes),unit)]),('Mola',[(duration(break_minutes),unit)]),('Koçluk',[(duration(coaching_minutes),unit)]),('Rapor',[(duration(report_minutes),unit)]),('Çağrıya ayrılabilir süre',[(duration(call_minutes),unit)]),('Ortalama kapasite kullanımı',[(f'%{utilization:.1f}','net ihtiyaca giden pay')])]
+    inset_cards(cards,min_width=170,per_row=4)
+    st.caption(f'Koçluk için ayrılabilecek süre {duration(open_coaching)} (sa : dk : sn). Kapasite kullanımı, çağrıya ayrılabilir sürenin net ihtiyacı karşılamak için kullanılan payını gösterir.')
 
 
 def roster_summary(result,title='Grup Bazlı Plan Özeti'):

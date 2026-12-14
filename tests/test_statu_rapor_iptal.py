@@ -113,7 +113,7 @@ class LeaderSlotsUITests(Base):
   from ortak.ajanda_servisi import add_work
   from ortak.kocluk_alanlari import init as init_pool
   from streamlit.testing.v1 import AppTest
-  day=(pd.Timestamp.now(tz='Europe/Istanbul').tz_localize(None)+pd.Timedelta(days=14)).normalize();self.s['profile']={'position':'tl','username':'lead','full_name':'Lead','employee_id':'90'};self.s['published_shift_plan']=[row(str(i),day=day.date()) for i in range(1,4)];self.s['sp_staffing_result_df']=demand(slots=range(1,49),count=0).assign(Tarih=day.date());self.s['status_rules']=dict(defaults(),enabled=True,automatic=True,coaching_by_leader=True,operation_reserve_rate=0.);save_keys(self.s);init(self.s['workspace_db_path']);init_pool(self.s['workspace_db_path']);add_work(self.s,day+pd.Timedelta(hours=8),day+pd.Timedelta(hours=17))
+  day=(pd.Timestamp.now(tz='Europe/Istanbul').tz_localize(None)+pd.Timedelta(days=14)).normalize();self.s['profile']={'position':'tl','username':'lead','full_name':'Lead','employee_id':'90'};self.s['published_shift_plan']=[row(str(i),day=day.date()) for i in range(1,4)];self.s['sp_staffing_result_df']=demand(slots=range(1,49),count=0).assign(Tarih=day.date());self.s['status_rules']=dict(defaults(),enabled=True,automatic=True,coaching_by_leader=True,coaching_share_rate=1.);save_keys(self.s);init(self.s['workspace_db_path']);init_pool(self.s['workspace_db_path']);add_work(self.s,day+pd.Timedelta(hours=8),day+pd.Timedelta(hours=17))
   with connect(self.s['workspace_db_path']) as db:
    for n in [0,15]:
     a=day+pd.Timedelta(hours=12,minutes=n);p={'employee_id':'*','date':str(day.date()),'kind':'Koçluk Alanı','start':str(a),'end':str(a+pd.Timedelta(minutes=15)),'pool':True,'eligible_employee_ids':['1','2'],'languages':['tr'],'capacity':2,'remaining_capacity':2,'operation_reserve_count':0.};db.execute('INSERT INTO coaching_openings VALUES(?,?,?,?,?)',('pool'+str(n),'pub','*','Açık',dumps(p)))
@@ -127,7 +127,7 @@ class LeaderSlotsUITests(Base):
 
 class ProtectedCapacityTests(unittest.TestCase):
  def test_canceled_status_capacity_is_not_silently_reused_for_new_coaching(self):
-  cfg=dict(defaults(),enabled=True,automatic=True,coaching_by_leader=True,operation_reserve_rate=0.)
+  cfg=dict(defaults(),enabled=True,automatic=True,coaching_by_leader=True,coaching_share_rate=1.)
   for r in cfg['groups'].values():r.update(meal_disabled=True,break_rules=[{'min_hours':0,'max_hours':24,'minutes':0}])
   s={'status_rules':cfg,'_status_call_reserve_windows':[('1',str(DAY)+' 09:00',str(DAY)+' 09:15')]};cov=demand(slots=range(1,49),count=0);cov['İhtiyaç']=0;cov['Atanan']=3;cov['Eksik']=0;cov['Fazla']=3;items,out,issues=meal_plan(s,[row(str(i)) for i in range(1,4)],cov,[emp(str(i)) for i in range(1,4)])
   # meal_plan cache is scoped to normal drafts; reconciliation uses pure planner.

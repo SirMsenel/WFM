@@ -327,7 +327,7 @@ def bootstrap(state, path=DEFAULT_DB):
     state["status_rules"]["enabled"]=True
     state["status_rules"]["automatic"]=True
     state["status_rules"]["coaching_by_leader"]=True
-    state["status_rules"].setdefault("operation_reserve_rate",.05)
+    state["status_rules"].setdefault("coaching_share_rate",.05)
     state["status_rules"]["coaching_slot_minutes"]=15
     state["status_rules"].setdefault("coaching_by_leader",True)
     from copy import deepcopy

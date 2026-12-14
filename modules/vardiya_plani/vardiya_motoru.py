@@ -110,8 +110,18 @@ def generate_plan(employees, demand, rules, group_order, start, end, fixed=(),
     general = rules.get("general", {})
     boost = rules.get("boosts", {})
 
+    # Kesin/onaylı gece kaydı olan personelin bloğu kendi gecelerinden belirlenir.
+    fixed_night_days=defaultdict(set)
+    for raw in fixed:
+        if raw.get('shift_code')=='GECE':
+            try:fixed_night_days[str(raw.get('employee_id'))].add(date.fromisoformat(str(raw['date'])[:10]).weekday())
+            except (ValueError,KeyError,TypeError):pass
+
     def night_pattern_days(eid):
         """Personeli kararlı biçimde 3-gece veya 4-gece kohortuna ayır."""
+        nights=fixed_night_days.get(str(eid))
+        if nights and nights<={0,1,2}:return {0,1,2}
+        if nights and nights<={3,4,5,6}:return {3,4,5,6}
         token=str(staff.get(str(eid),{}).get('sicil_no') or eid)
         return {0,1,2} if sum(map(ord,token))%2==0 else {3,4,5,6}
 
@@ -306,6 +316,18 @@ def generate_plan(employees, demand, rules, group_order, start, end, fixed=(),
             issue(row, f"Geçersiz sabit kayıt: {exc}")
 
     days = [start + timedelta(days=i) for i in range((end-start).days+1)]
+    # Kesin haftalık gece bloğu: kesin/onaylı gece kaydı olan personel, o hafta
+    # blok dışındaki günlerde OFF kalır. Otomatik doldurma bu günlere vardiya yazmaz.
+    weekly_nights=rules.get('night',{})
+    if auto_fill and weekly_nights.get('enabled',True) and weekly_nights.get('weekly_pattern_enabled') and weekly_nights.get('weekly_pattern_hard'):
+        for eid in sorted(staff):
+            nights=[date.fromisoformat(str(r['date'])[:10]) for r in plan if str(r['employee_id'])==eid and r.get('shift_code')=='GECE']
+            block=night_pattern_days(eid)
+            for monday in sorted({d-timedelta(days=d.weekday()) for d in nights}):
+                for d in days:
+                    if monday<=d<monday+timedelta(days=7) and d.weekday() not in block and (eid,d) not in occupied:
+                        off={'employee_id':eid,'date':d.isoformat(),'group':staff[eid]['work_type'],'shift_code':'OFF','start':None,'end':None,'source':'auto','note':'Haftalık gece bloğu'}
+                        plan.append(off);by_employee[eid].append(off);occupied.add((eid,d))
     # Night records used to be accepted only as manually entered/fixed data.
     # The planning screen can now explicitly request that uncovered night quotas
     # are completed first, without changing the default engine behaviour used by

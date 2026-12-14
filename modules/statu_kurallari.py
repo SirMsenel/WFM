@@ -10,7 +10,7 @@ from ortak.calisma_alani_deposu import save_keys
 
 
 def validate(cfg):
-    if not 0<=float(cfg.get('operation_reserve_rate',.05))<=.5:raise ValueError('Operasyon rezervi %0–50 arasında olmalı.')
+    if not 0<=float(cfg.get('coaching_share_rate',.05))<=1:raise ValueError('Koçluk payı %0–100 arasında olmalı.')
     for group,r in cfg['groups'].items():
         for key in ['meal_minutes','break_minutes','coaching_monthly_minutes','coaching_chunk_minutes']:
             value=r.get(key,0)
@@ -88,10 +88,10 @@ def render():
                     rule['coaching_multiple_per_week']=st.checkbox('Aynı hafta birden fazla koçluk yapılabilir',value=rule.get('coaching_multiple_per_week',False),key='coach_multiple_'+group)
                     rule['coaching_monthly_minutes']=number('Aylık kişi başı koçluk (dk)',0,480,int(rule.get('coaching_monthly_minutes',60)),15,key='coach_month_'+group);rule['coaching_chunk_minutes']=number('Her görüşme parçası (dk)',5,60,int(rule.get('coaching_chunk_minutes',15)),5,key='coach_chunk_'+group)
         if kind=='Koçluk':
-            cfg['operation_reserve_rate']=number('Yemek/mola sonrası kalan kapasiteden operasyon rezervi (%)',0.,50.,float(cfg.get('operation_reserve_rate',.05))*100,1.,key='operation_reserve_percent')/100
+            cfg['coaching_share_rate']=number('Yemek/mola sonrası açıkta kalan sürenin koçluğa ayrılacak payı (%)',0.,100.,float(cfg.get('coaching_share_rate',.05))*100,1.,key='coaching_share_percent')/100
             cfg['coaching_slot_minutes']=15
             st.caption('Takım lideri uygun 15 dakikalık saat kutularından seçim yapar ve onaylar.')
-        if kind=='Koçluk':st.caption('Önce yemek ve mola haklarının tamamı dağıtılır. Kalan kapasiteden operasyon rezervi korunur; geri kalanı ortak koçluk kontenjanıdır. Takım lideri kendi vardiyası ve kişinin uygunluğuna göre atar; aylık kişi sınırı atama sırasında korunur.')
+        if kind=='Koçluk':st.caption('Önce yemek ve mola haklarının tamamı dağıtılır. Çağrı ihtiyacı ve statüler düşüldükten sonra her yarım saatte açıkta kalan kişi-dakikanın belirtilen yüzdesi ortak koçluk kontenjanı olur; gerisi hatta kalır. Örneğin 13:00–13:30 arasında ortalama 100 kişi boştaysa %5 ile 150 dakika, yani 15 dakikalık 10 koçluk koltuğu açılır. Takım lideri kendi vardiyası ve kişinin uygunluğuna göre atar; aylık kişi sınırı atama sırasında korunur.')
         if kind=='Yemek':st.caption('Yemek saatlerini sistem vardiya içinde hat durumuna göre seçer; yayınlandığında personelin takvimine düşer.')
     kind=st.segmented_control('Statü',['Yemek','Mola','Koçluk','Cuma'],default='Yemek',key='status_kind') or 'Yemek'
     if kind=='Cuma':

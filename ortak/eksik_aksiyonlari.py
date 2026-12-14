@@ -69,6 +69,43 @@ def _suggestion_card(column,details):
     return card,right
 
 
+def _range_suggestions(st,key,day,selected,groups,slot_label,limit=6):
+    """Seçili günün eksik bloklarını tarih ve saat aralığı öneri kartları olarak göster.
+
+    Kartın düğmesi aralığı aşağıdaki başlangıç/bitiş seçimlerine yazar. Bu kartlar
+    seçim kutularından önce çizildiği için oturum değerini burada değiştirmek güvenlidir.
+    """
+    from html import escape
+    from ortak.cagri_tahmin_servisi import DAY_NAMES
+    blocks=[]
+    for first,last in groups:
+        part=selected[selected.Slot.between(first,last)]
+        blocks.append({'first':int(first),'last':int(last),'hours':float(part.Eksik.sum())/2,'peak':int(part.Eksik.max()),
+                       'label':slot_label(first).split('–')[0]+'–'+slot_label(last).split('–')[1]})
+    blocks=sorted(blocks,key=lambda b:(-b['hours'],b['first']))[:limit]
+    if not blocks:return
+    stamp=pd.Timestamp(day)
+    st.markdown(f'**Önerilen saat aralıkları** · {stamp.strftime("%d.%m.%Y")} {DAY_NAMES[stamp.weekday()]}')
+    st.caption('Eksik yarım saatler bloklara ayrıldı ve en çok açığı olandan başlayarak sıralandı. Bir aralığı seçince başlangıç ve bitiş saati doldurulur.')
+    chosen=(st.session_state.get(key+'_from'),st.session_state.get(key+'_until'))
+    palette=['#258f94','#7c69b0','#c07845','#398a60','#b06999','#5878aa']
+    for offset in range(0,len(blocks),3):
+        for col,(index,block) in zip(st.columns(3),enumerate(blocks[offset:offset+3],start=offset)):
+            accent=palette[index%len(palette)];active=chosen==(block['first'],block['last'])
+            with col.container(border=True):
+                st.markdown(
+                    f'<div style="display:flex;justify-content:space-between;align-items:center;color:{accent};font-size:12px;font-weight:700">'
+                    f'<span>{escape(stamp.strftime("%d.%m.%Y"))} · {escape(DAY_NAMES[stamp.weekday()])}</span>'
+                    f'<span style="padding:2px 8px;border-radius:999px;background:{accent}18">{index+1}. öncelik</span></div>'
+                    f'<div style="margin-top:8px;padding:10px;border-radius:12px;background:#fff;border:1px solid {accent}33;text-align:center">'
+                    f'<div style="font-size:20px;font-weight:800;color:#294c5b;font-variant-numeric:tabular-nums">{escape(block["label"])}</div>'
+                    f'<div style="font-size:11px;color:{accent};font-weight:700;margin-top:2px">{block["hours"]:.1f} kişi-saat açık · en yoğun {block["peak"]} kişi</div></div>',
+                    unsafe_allow_html=True)
+                if st.button('Seçili aralık' if active else 'Bu aralığı seç',key=f'{key}_pick_{day}_{block["first"]}_{block["last"]}',
+                             use_container_width=True,disabled=active,type='secondary'):
+                    st.session_state[key+'_from']=block['first'];st.session_state[key+'_until']=block['last'];st.rerun()
+
+
 def render_actions(state,result,key):
     import streamlit as st
     from modules.vardiya_plani.taslak_aksiyonlari import preview_draft_edit,apply_draft_edit
@@ -109,6 +146,7 @@ def render_actions(state,result,key):
             previous=slot
         if previous is not None:groups.append((begin,previous))
         from ortak.saat_etiketleri import slot_label
+        if draft:_range_suggestions(st,key,day,selected,groups,slot_label)
         mode='Özel saat aralığı' if draft else st.segmented_control('Saat seçimi',['Otomatik eksik blok','Tek yarım saat','Özel saat aralığı'],default='Otomatik eksik blok',key=key+'_time_mode') or 'Otomatik eksik blok'
         if mode=='Otomatik eksik blok':
             gap=st.selectbox('Tamamlanacak eksik blok',groups,format_func=lambda g:slot_label(g[0]).split('–')[0]+'–'+slot_label(g[1]).split('–')[1],key=key+'_action_gap')

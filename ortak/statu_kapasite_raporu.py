@@ -165,32 +165,100 @@ def render_approval_capacity(rights,items,openings,start,end,key,plan=(),coverag
     report=fulfillment(rights,items,selected,selected)
     valid=[r for r in openings if pd.Timestamp(r['start']).date()==day.date() and pd.Timestamp(r['end'])-pd.Timestamp(r['start'])==pd.Timedelta(minutes=15)]
     open_count=sum(int(r.get('remaining_capacity',r.get('capacity',1))) for r in valid)
-    cards=[('Yemek',report['Yemek']['complete_people'],report['Yemek']['required_people'],report['Yemek']['missing_minutes'],'#258f94'),
-           ('Mola',report['Mola']['complete_people'],report['Mola']['required_people'],report['Mola']['missing_minutes'],'#7c69b0')]
+    cards=[('Yemek',report['Yemek']['complete_people'],report['Yemek']['required_people'],report['Yemek']['missing_minutes'],STATUS_COLORS['Yemek kullanan kişi']),
+           ('Mola',report['Mola']['complete_people'],report['Mola']['required_people'],report['Mola']['missing_minutes'],STATUS_COLORS['Mola kullanan kişi'])]
     cols=st.columns(3)
     for col,(label,done,total,missing,color) in zip(cols[:2],cards):
         rate=100*done/total if total else 100
         col.markdown(f'<div style="padding:17px;border-radius:16px;border:1px solid {color}3d;border-top:4px solid {color};background:{color}0d;min-height:145px"><b style="color:{color}">{label.upper()}</b><div style="font-size:27px;font-weight:800;margin:10px 0">{done} / {total}</div><div style="height:7px;background:{color}22;border-radius:7px"><div style="height:7px;width:{min(100,rate):.1f}%;background:{color};border-radius:7px"></div></div><small style="display:block;margin-top:9px">Tamamlanma %{rate:.1f} · Eksik {missing:.0f} dk</small></div>',unsafe_allow_html=True)
-    cols[2].markdown(f'<div style="padding:17px;border-radius:16px;border:1px solid #3a8d6040;border-top:4px solid #3a8d60;background:#3a8d600d;min-height:145px"><b style="color:#3a8d60">AÇIK KOÇLUK</b><div style="font-size:27px;font-weight:800;margin:10px 0">{open_count} adet</div><div style="font-size:13px;color:#506d5b">15 dakikalık atanabilir alan</div><small>{open_count*15} dakika açık kapasite</small></div>',unsafe_allow_html=True)
+    green=STATUS_COLORS['Açık koçluk kontenjanı']
+    cols[2].markdown(f'<div style="padding:17px;border-radius:16px;border:1px solid {green}40;border-top:4px solid {green};background:{green}0d;min-height:145px"><b style="color:{green}">AÇIK KOÇLUK</b><div style="font-size:27px;font-weight:800;margin:10px 0">{open_count} adet</div><div style="font-size:13px;color:#506d5b">15 dakikalık atanabilir alan</div><small>{open_count*15} dakika açık kapasite</small></div>',unsafe_allow_html=True)
     table=slot_capacity(items,openings,day)[['Yemek kullanan kişi','Mola kullanan kişi','Açık koçluk kontenjanı']]
     try:
-        import plotly.express as px
-        chart=table.reset_index(names='Saat');chart['Saat']=chart['Saat'].dt.strftime('%H:%M')
-        long=chart.melt('Saat',var_name='Statü',value_name='Kişi / kontenjan')
-        fig=px.line(long,x='Saat',y='Kişi / kontenjan',color='Statü',markers=True,color_discrete_map={'Yemek kullanan kişi':'#258f94','Mola kullanan kişi':'#7c69b0','Açık koçluk kontenjanı':'#3a8d60'})
-        fig.update_layout(height=340,margin=dict(l=15,r=15,t=30,b=20),legend=dict(orientation='h',y=1.14),plot_bgcolor='#fbfdfe',hovermode='x unified');fig.update_xaxes(nticks=16)
-        st.plotly_chart(fig,use_container_width=True,key=key+'_status_lines')
+        st.plotly_chart(status_timeline(table),use_container_width=True,key=key+'_status_lines',config={'displayModeBar':False})
     except Exception:
-        st.line_chart(table,color=['#258f94','#7c69b0','#3a8d60'])
+        st.line_chart(table,color=list(STATUS_COLORS.values()))
     staffing=line_staff(plan,items,day)
     if coverage is not None and 'Aktarılan kişi' in coverage:
         local=coverage[pd.to_datetime(coverage.Tarih).dt.normalize()==day].set_index('Slot')
         transferred=local['Aktarılan kişi'].reindex(range(1,49),fill_value=0).to_numpy()
         staffing=staffing.add(transferred,axis=0)
     table=staffing.drop(columns=["Hatta kalan en az kişi"]).join(table)
-    table.index=[f'{t:%H:%M}–{t+pd.Timedelta(minutes=30):%H:%M}' for t in table.index];table.index.name='Saat aralığı'
-    styled=table.style.format('{:.0f}').background_gradient(subset=['Yemek kullanan kişi'],cmap='BuGn').background_gradient(subset=['Mola kullanan kişi'],cmap='Purples').background_gradient(subset=['Açık koçluk kontenjanı'],cmap='Greens')
-    st.dataframe(styled,use_container_width=True,height=430)
+    only_active=st.toggle('Yalnızca personel veya statü olan yarım saatleri göster',value=True,key=key+'_status_table_active')
+    st.markdown(status_table_html(table,only_active),unsafe_allow_html=True)
+
+
+def status_table_html(table,only_active=True):
+    """Yarım saatlik vardiya ve statü tablosu: yapışkan başlık, satır içi çubuklar, sıfırlar soluk."""
+    from html import escape
+    cols=[c for c in STATUS_COLORS if c in table]
+    frame=table.fillna(0)
+    if only_active:frame=frame[(frame>0).any(axis=1)]
+    if frame.empty:return '<div style="padding:14px;color:#526a76">Bu gün için gösterilecek kayıt yok.</div>'
+    peaks={c:max(1.,float(frame[c].max())) for c in cols}
+    head=''.join(f'<th style="text-align:left;padding:10px 12px"><span style="display:inline-block;width:9px;height:9px;border-radius:3px;background:{STATUS_COLORS[c]};margin-right:6px"></span>{escape(STATUS_NAMES[c])}</th>' for c in cols)
+    body=[]
+    for i,(stamp,row) in enumerate(frame.iterrows()):
+        hour=stamp.minute==0
+        cells=[]
+        for c in cols:
+            value=float(row[c]);color=STATUS_COLORS[c]
+            if value<=0:
+                cells.append('<td style="padding:7px 12px;color:#b5c4ca">–</td>');continue
+            width=max(6,100*value/peaks[c])
+            cells.append(f'<td style="padding:7px 12px"><div style="display:flex;align-items:center;gap:8px">'
+                         f'<div style="flex:1;height:8px;background:{color}14;border-radius:4px;max-width:140px"><div style="width:{width:.0f}%;height:8px;background:{color};border-radius:4px"></div></div>'
+                         f'<b style="min-width:26px;text-align:right;color:#294c5b">{value:.0f}</b></div></td>')
+        staff=float(row.get('Vardiyadaki kişi',0))
+        border='border-top:1px solid #dbe6ea' if hour and i else 'border-top:1px solid #f1f5f7'
+        body.append(f'<tr style="{border};background:{"#fbfdfe" if i%2 else "#ffffff"}">'
+                    f'<td style="padding:7px 12px;white-space:nowrap;color:{"#294c5b" if hour else "#6b8590"};font-weight:{700 if hour else 500}">{stamp:%H:%M}–{stamp+pd.Timedelta(minutes=30):%H:%M}</td>'
+                    f'<td style="padding:7px 12px;text-align:right;font-weight:700;color:{"#294c5b" if staff else "#b5c4ca"}">{staff:.0f}</td>{"".join(cells)}</tr>')
+    return ('<div style="max-height:440px;overflow:auto;border:1px solid #dbe6ea;border-radius:14px;background:#fff">'
+            '<table style="width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums">'
+            '<thead style="position:sticky;top:0;z-index:1;background:#f4f8f9;color:#526a76;font-size:12px;font-weight:700">'
+            '<tr><th style="text-align:left;padding:10px 12px">Saat aralığı</th><th style="text-align:right;padding:10px 12px">Vardiyadaki kişi</th>'+head+'</tr></thead>'
+            '<tbody>'+''.join(body)+'</tbody></table></div>')
+
+
+# Renk körlüğü kontrolünden geçmiş sabit sıra: yemek, mola, açık koçluk.
+STATUS_COLORS={'Yemek kullanan kişi':'#0b87a0','Mola kullanan kişi':'#8a55d4','Açık koçluk kontenjanı':'#5a9a1e'}
+STATUS_NAMES={'Yemek kullanan kişi':'Yemek','Mola kullanan kişi':'Mola','Açık koçluk kontenjanı':'Açık koçluk'}
+
+
+def status_timeline(table):
+    """Yarım saatlik yemek, mola ve açık koçluk sayıları için yumuşak alanlı çizgi grafik."""
+    import plotly.graph_objects as go
+    frame=table[[c for c in STATUS_COLORS if c in table]].fillna(0)
+    used=frame[(frame>0).any(axis=1)].index
+    # Boş gece/sabah saatlerini kırp; veri yoksa günün tamamını göster.
+    left,right=(used.min()-pd.Timedelta(hours=1),used.max()+pd.Timedelta(hours=1)) if len(used) else (frame.index.min(),frame.index.max())
+    frame=frame[(frame.index>=left)&(frame.index<=right)]
+    labels=[f'{t:%H:%M}' for t in frame.index]
+    fig=go.Figure()
+    for column,color in STATUS_COLORS.items():
+        if column not in frame:continue
+        rgb=tuple(int(color[i:i+2],16) for i in (1,3,5))
+        fig.add_trace(go.Scatter(
+            x=labels,y=frame[column],name=STATUS_NAMES[column],mode='lines',
+            line=dict(color=color,width=2.5,shape='spline',smoothing=.6),
+            fill='tozeroy',fillcolor=f'rgba({rgb[0]},{rgb[1]},{rgb[2]},0.10)',
+            hovertemplate='%{y:.0f}<extra>'+STATUS_NAMES[column]+'</extra>'))
+        peak=frame[column].idxmax() if frame[column].max()>0 else None
+        if peak is not None:
+            # Yalnızca zirve noktası etiketlenir; her noktaya sayı yazılmaz.
+            fig.add_trace(go.Scatter(x=[f'{peak:%H:%M}'],y=[frame[column].max()],mode='markers+text',showlegend=False,hoverinfo='skip',
+                                     marker=dict(size=9,color=color,line=dict(color='#ffffff',width=2)),
+                                     text=[f'{frame[column].max():.0f}'],textposition='top center',textfont=dict(color='#294c5b',size=12)))
+    fig.update_layout(
+        height=330,margin=dict(l=8,r=8,t=36,b=8),paper_bgcolor='rgba(0,0,0,0)',plot_bgcolor='#ffffff',
+        font=dict(family='Inter, system-ui, sans-serif',color='#526a76',size=12),
+        hovermode='x unified',hoverlabel=dict(bgcolor='#ffffff',bordercolor='#d6e3e8',font=dict(color='#294c5b')),
+        legend=dict(orientation='h',x=0,y=1.12,xanchor='left',font=dict(color='#294c5b',size=12),itemclick='toggle'))
+    fig.update_xaxes(showgrid=False,showline=True,linecolor='#d6e3e8',tickcolor='#d6e3e8',ticks='outside',
+                     tickvals=[l for l in labels if l.endswith(':00')],showspikes=True,spikemode='across',spikethickness=1,spikecolor='#9bb3bd',spikedash='dot')
+    fig.update_yaxes(title=None,rangemode='tozero',gridcolor='#eef3f5',zeroline=True,zerolinecolor='#d6e3e8',tickformat='d')
+    return fig
 
 
 def line_staff(rows,items,day):

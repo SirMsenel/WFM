@@ -35,17 +35,15 @@ def render(frame, key, statuses=None):
     from ortak.modern_kartlar import breakdown_cards
     daily={d:scenario(frame.loc[days==d]) for d in sorted(days.unique())}
     periods=scenario(frame)
-    def duration(minutes):
-        hours,rest=divmod(round(minutes),60)
-        return f'{hours} sa {rest:02d} dk'
+    from ortak.modern_kartlar import hms as duration
     def label(day):return day.strftime('%d.%m')
     cards=[]
     for k,title in [('planned','Toplam planlanan süre'),('busy','Çağrıda beklenen süre'),('ready','Çağrıya hazır bekleme'),('secondary','Yan statü bütçesi')]:
         cards.append((title,duration(periods[k]),[(label(d),duration(v[k])) for d,v in daily.items()]))
-    breakdown_cards(cards)
+    breakdown_cards(cards,total_caption='sa : dk : sn')
     def equivalent(values,k):return duration(480*values[k]/values['planned']) if values['planned'] else '—'
-    breakdown_cards([(title,equivalent(periods,k),[(label(d),equivalent(v,k)) for d,v in daily.items()]) for k,title in [('busy','8 saatte çağrı'),('ready','8 saatte hazır bekleme'),('secondary','8 saatte yan statü')]])
-    breakdown_cards([('Hatta beklenen doluluk',f"%{periods['occ']:.1f}" if periods['occ'] is not None else '—',[(label(d),f"%{v['occ']:.1f}" if v['occ'] is not None else '—') for d,v in daily.items()])])
+    breakdown_cards([(title,equivalent(periods,k),[(label(d),equivalent(v,k)) for d,v in daily.items()]) for k,title in [('busy','8 saatte çağrı'),('ready','8 saatte hazır bekleme'),('secondary','8 saatte yan statü')]],total_caption='sa : dk : sn')
+    breakdown_cards([('Hatta beklenen doluluk',f"%{periods['occ']:.1f}" if periods['occ'] is not None else '—',[(label(d),f"%{v['occ']:.1f}" if v['occ'] is not None else '—') for d,v in daily.items()])],total_caption='dönem ortalaması')
     st.caption('Doluluk, çağrı süresinin çağrı ve hazır bekleme süreleri toplamına oranıdır. Hedef doluluk personel hesabında üst sınırdır.')
     budgets={k:{d:0. for d in daily} for k in ('Yemek','Mola','Koçluk Alanı')}
     for item in statuses or []:
@@ -56,4 +54,4 @@ def render(frame, key, statuses=None):
             if stamp.date() in daily:
                 count=item.get('remaining_capacity',item.get('capacity',1)) if k=='Koçluk Alanı' else 1
                 budgets[k][stamp.date()]+=max(0,(min(right,stamp+pd.Timedelta(days=1))-max(left,stamp)).total_seconds()/60)*count
-    breakdown_cards([(title,duration(sum(budgets[k].values())),[(label(d),duration(v)) for d,v in budgets[k].items()]) for k,title in [('Yemek','Atanan yemek'),('Mola','Atanan mola'),('Koçluk Alanı','Atanmaya hazır koçluk süresi')]])
+    breakdown_cards([(title,duration(sum(budgets[k].values())),[(label(d),duration(v)) for d,v in budgets[k].items()]) for k,title in [('Yemek','Atanan yemek'),('Mola','Atanan mola'),('Koçluk Alanı','Atanmaya hazır koçluk süresi')]],total_caption='sa : dk : sn')

@@ -46,15 +46,17 @@ def _shift_editor(state,result):
         staff={str(p['employee_id']):p for p in result.get('staff',[])}
         options=list(range(len(editable)))
         choice=st.selectbox('Düzenlenecek vardiya',options,format_func=lambda i:f"{editable[i].get('full_name') or staff.get(str(editable[i]['employee_id']),{}).get('full_name',editable[i]['employee_id'])} · {editable[i]['date']} · {editable[i].get('start') or editable[i].get('shift_code')}–{editable[i].get('end') or ''}",key='draft_shift_edit_pick')
-        old=editable[choice];current=str(old['employee_id']);people=[eid for eid,p in staff.items() if p.get('work_type')==staff.get(current,{}).get('work_type') and p.get('language','tr')==staff.get(current,{}).get('language','tr')]
-        replacement=st.selectbox('Personel',people,index=people.index(current) if current in people else 0,format_func=lambda eid:f"{staff[eid].get('full_name',eid)} · {WORK_LABELS.get(staff[eid].get('work_type'),staff[eid].get('work_type'))}",key='draft_shift_edit_person')
+        # Vardiya seçimi personeli de belirler; ayrıca personel sorulmaz.
+        old=editable[choice];current=replacement=str(old['employee_id'])
+        person=staff.get(current,{})
+        st.caption(f"Personel: **{person.get('full_name',current)}** · {WORK_LABELS.get(person.get('work_type'),person.get('work_type','—'))}")
         codes=['WORK','MESAI','GECE','OFF'];code=st.selectbox('Statü',codes,index=codes.index(old.get('shift_code')) if old.get('shift_code') in codes else 0,key='draft_shift_edit_code')
         times=[f'{m//60:02d}:{m%60:02d}' for m in range(0,1440,30)]
         left,right=st.columns(2);start=left.selectbox('Başlangıç',times,index=times.index(old.get('start')) if old.get('start') in times else 16,key='draft_shift_edit_start',disabled=code=='OFF');end=right.selectbox('Bitiş',times,index=times.index(old.get('end')) if old.get('end') in times else 34,key='draft_shift_edit_end',disabled=code=='OFF')
         if st.button('Değişikliği Kontrol Et ve Uygula',key='draft_shift_edit_apply',type='primary'):
-            row={**old,'employee_id':replacement,'full_name':staff[replacement].get('full_name',replacement),'group':staff[replacement].get('work_type'),'shift_code':code,'start':None if code=='OFF' else start,'end':None if code=='OFF' else end,'source':'manual_single','note':'Taslak Aksiyonları ekranında planlama düzeltmesi'}
+            row={**old,'employee_id':replacement,'full_name':person.get('full_name',replacement),'group':person.get('work_type'),'shift_code':code,'start':None if code=='OFF' else start,'end':None if code=='OFF' else end,'source':'manual_single','note':'Taslak Aksiyonları ekranında planlama düzeltmesi'}
             try:
-                deletions=[(current,old['date'])] if replacement!=current else []
+                deletions=[]
                 checked,hard,soft=preview_draft_edit(state,row,deletions)
                 if hard or soft:
                     state['_draft_pending_edit']={'row':row,'deletions':deletions,'result':checked,'hard':hard,'soft':soft};st.rerun()
@@ -63,13 +65,15 @@ def _shift_editor(state,result):
             except ValueError as exc:st.error(str(exc))
         pending=state.get('_draft_pending_edit')
         if pending:
-            hard,soft=pending['hard'],pending['soft'];st.warning(f'Değişiklik {len(hard)} kesin ve {len(soft)} esnek kural uyarısı oluşturuyor. Uygulamadan önce açıkça onayla.')
-            if hard:st.dataframe(pd.DataFrame(hard)[[c for c in ['date','employee_id','Sorun'] if c in pd.DataFrame(hard)]],hide_index=True,use_container_width=True)
-            if soft:st.dataframe(pd.DataFrame(soft)[[c for c in ['date','employee_id','Sorun'] if c in pd.DataFrame(soft)]],hide_index=True,use_container_width=True)
-            hard_ok=st.checkbox('Kesin kural ihlalini planlama sorumluluğuyla onaylıyorum',key='draft_edit_hard_ok') if hard else True
-            soft_ok=st.checkbox('Esnek kural uyarısını onaylıyorum',key='draft_edit_soft_ok') if soft else True
+            hard,soft=pending['hard'],pending['soft']
+            st.warning(f'Değişiklik {len(hard)} kesin ve {len(soft)} esnek kural uyarısı oluşturuyor. Değişikliği yapan planlamacı olarak kuralı aşma yetkin var; onaylarsan uygulanır ve kayıtta onaylı aşım olarak görünür.')
+            # Tabloda kimlik yerine personelin adı soyadı gösterilir.
+            log=[{'Tarih':item.get('date'),'Personel':staff.get(str(item.get('employee_id')),{}).get('full_name',item.get('employee_id')),
+                  'Kural türü':'Kesin' if item in hard else 'Esnek','Sorun':item.get('Sorun')} for item in hard+soft]
+            st.dataframe(pd.DataFrame(log),hide_index=True,use_container_width=True)
+            confirmed=st.checkbox('Kural dışı bu değişikliği planlama yetkimle onaylıyorum',key='draft_edit_override_ok')
             yes,no=st.columns(2)
-            if yes.button('Onaylayarak Taslağa Uygula',disabled=not (hard_ok and soft_ok),key='draft_edit_confirm',type='primary'):
+            if yes.button('Onaylayarak Taslağa Uygula',disabled=not confirmed,key='draft_edit_confirm',type='primary'):
                 try:
                     apply_draft_edit(state,pending['row'],pending['deletions'],pending['result'],bool(hard),bool(soft));state.pop('_draft_pending_edit',None);st.success('Onaylı değişiklik uygulandı.');st.rerun()
                 except ValueError as exc:st.error(str(exc))

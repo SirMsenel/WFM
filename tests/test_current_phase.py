@@ -52,6 +52,21 @@ class NightPatternTests(unittest.TestCase):
         self.assertEqual({pd.Timestamp(r['date']).weekday() for r in nights if r['employee_id']=='2'},{0,1,2});self.assertEqual({pd.Timestamp(r['date']).weekday() for r in nights if r['employee_id']=='1'},{3,4,5,6})
 
 
+    def test_fixed_night_block_sets_cohort_and_keeps_rest_of_week_off(self):
+        """Pzt–Çar onaylı gecesi olan kişi, ihtiyaç olsa da haftanın kalanında OFF kalır."""
+        from ortak.varsayilan_kurallar import default_shift_rules
+        from modules.vardiya_plani.vardiya_motoru import generate_plan
+        rules=default_shift_rules();rules['night'].update(weekly_pattern_enabled=True,weekly_pattern_hard=True)
+        monday=DAY-timedelta(days=DAY.weekday())
+        # sicil 1 karma ile 4-gece kohortuna düşer; kendi geceleri Pzt–Çar olduğu için 3-gece sayılmalı.
+        person=dict(emp('1','akademi'),language='tr',sicil_no='1')
+        fixed=[{'employee_id':'1','date':str(monday+timedelta(days=i)),'shift_code':'GECE','start':'00:00','end':'08:00','source':'approved_request'} for i in range(3)]
+        result=generate_plan([person],demand(days=7,count=3,slots=range(17,40),start=monday),rules,list(rules['work_type']),monday,monday+timedelta(days=6),fixed=fixed)
+        rest=[r for r in result['plan'] if pd.Timestamp(r['date']).weekday()>=3]
+        self.assertEqual({r['shift_code'] for r in rest},{'OFF'})
+        self.assertFalse([i for i in result['issues'] if 'blok düzeni' in i['Sorun']])
+
+
 class ShrinkageWidgetTests(Base):
     def test_saving_interval_rules_disables_general_slider_without_widget_collision(self):
         from streamlit.testing.v1 import AppTest

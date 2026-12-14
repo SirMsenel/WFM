@@ -30,11 +30,16 @@ class FullAllocationTests(Base):
  def test_full_right_not_dependent_on_legacy_automatic_flag(self):
   plan,cov,people=self.setup_plan(1,0);self.s['status_rules']['automatic']=False;items,_,_=meal_plan(self.s,plan,cov,people);self.assertFalse(any(x['Eksik (dk)'] for x in balance(self.s,plan,people,items)))
  def test_pool_shared_reserve_kept_and_no_exact_assignment(self):
-  plan,cov,people=self.setup_plan(3,0);items,out,issues=meal_plan(self.s,plan,cov,people);pools=[x for x in items if x['kind']=='Koçluk Alanı']
-  self.assertTrue(pools);self.assertTrue(all(r['employee_id']=='*' and len(r['eligible_employee_ids'])>1 for r in pools));self.assertGreater(out['Operasyon rezervi'].sum(),0);self.assertFalse(any(x['kind']=='Koçluk' for x in items));self.assertFalse(any(x['Eksik (dk)'] for x in balance(self.s,plan,people,items)))
+  # Havuz mekaniği: eski %5 rezerv düzeninin karşılığı olan %95 pay.
+  plan,cov,people=self.setup_plan(3,0);self.s['status_rules']['coaching_share_rate']=.95;items,out,issues=meal_plan(self.s,plan,cov,people);pools=[x for x in items if x['kind']=='Koçluk Alanı']
+  self.assertTrue(pools);self.assertTrue(all(r['employee_id']=='*' and r['eligible_employee_ids'] for r in pools));self.assertTrue(any(len(r['eligible_employee_ids'])>1 for r in pools));self.assertFalse(any(x['kind']=='Koçluk' for x in items));self.assertFalse(any(x['Eksik (dk)'] for x in balance(self.s,plan,people,items)))
   self.assertAlmostEqual(out['Mola kaybı'].sum()*.5,sum((pd.Timestamp(x['end'])-pd.Timestamp(x['start'])).total_seconds()/3600*int(x.get('capacity',1)) for x in items))
  def test_pool_also_respects_explicit_erlang_net_need(self):
-  plan,cov,people=self.setup_plan(3,1);self.s['status_rules']['shrinkage_included']=True;cov['Net Agent']=2.;items,out,_=meal_plan(self.s,plan,cov,people);self.assertFalse(any(x['kind']=='Koçluk Alanı' for x in items))
+  plan,cov,people=self.setup_plan(3,1);self.s['status_rules']['shrinkage_included']=True;cov['Net Agent']=2.;items,out,_=meal_plan(self.s,plan,cov,people)
+  # 3 kişi, net ihtiyaç 2: koçluk yalnızca tek boş koltuğu kullanabilir; yemek/molayla çakışan pencerede hiç açılmaz.
+  for pool in [x for x in items if x['kind']=='Koçluk Alanı']:
+   a,b=pd.Timestamp(pool['start']),pd.Timestamp(pool['end']);busy=sum(1 for x in items if x['kind'] in ('Yemek','Mola') and pd.Timestamp(x['start'])<b and pd.Timestamp(x['end'])>a)
+   self.assertLessEqual(pool['capacity']+busy,1)
  def test_pool_windows_do_not_include_meal_or_rest_for_candidates(self):
   plan,cov,people=self.setup_plan();items,_,_=meal_plan(self.s,plan,cov,people)
   for pool in [r for r in items if r['kind']=='Koçluk Alanı']:
@@ -51,7 +56,7 @@ class FullAllocationTests(Base):
 class WeeklyCoachingTests(Base):
  def setUp(self):
   super().setUp();self.day=(pd.Timestamp.now(tz='Europe/Istanbul').tz_localize(None)+pd.Timedelta(days=14)).normalize();self.day-=pd.Timedelta(days=self.day.weekday())
-  self.s['profile']={'position':'tl','username':'lead','full_name':'Lead','employee_id':'90'};self.s['published_shift_plan']=[row(str(i),day=self.day.date()) for i in range(1,4)];self.s['sp_staffing_result_df']=demand(slots=range(1,49),count=0).assign(Tarih=self.day.date());self.s['status_rules']=dict(defaults(),enabled=True,automatic=True,operation_reserve_rate=0.,shrinkage_included=False);save_keys(self.s);init_pool(self.s['workspace_db_path']);init_breaks(self.s['workspace_db_path']);add_work(self.s,self.day+pd.Timedelta(hours=8),self.day+pd.Timedelta(hours=17))
+  self.s['profile']={'position':'tl','username':'lead','full_name':'Lead','employee_id':'90'};self.s['published_shift_plan']=[row(str(i),day=self.day.date()) for i in range(1,4)];self.s['sp_staffing_result_df']=demand(slots=range(1,49),count=0).assign(Tarih=self.day.date());self.s['status_rules']=dict(defaults(),enabled=True,automatic=True,coaching_share_rate=1.,shrinkage_included=False);save_keys(self.s);init_pool(self.s['workspace_db_path']);init_breaks(self.s['workspace_db_path']);add_work(self.s,self.day+pd.Timedelta(hours=8),self.day+pd.Timedelta(hours=17))
   self.a=self.day+pd.Timedelta(hours=12);self.b=self.day+pd.Timedelta(hours=13)
   with connect(self.s['workspace_db_path']) as db:
    for ident,t in [('pool-a',self.a),('pool-b',self.b)]:
@@ -88,3 +93,17 @@ class WeeklyCoachingTests(Base):
  def test_group_setting_change_is_read_again_at_assignment(self):
   self.s['status_rules']['groups']['fulltime']['coaching_multiple_per_week']=True;save_keys(self.s);stale=copy.deepcopy(self.s);add_coaching(self.s,'1',self.a,15,opening_id='pool-a');self.s['status_rules']['groups']['fulltime']['coaching_multiple_per_week']=False;save_keys(self.s)
   with self.assertRaisesRegex(ValueError,'aynı hafta'):add_coaching(stale,'1',self.b,15,opening_id='pool-b')
+
+
+
+class CoachingShareTests(unittest.TestCase):
+ def test_coaching_seats_are_share_of_open_time_per_slot(self):
+  """Açıkta kalan kişi-dakikanın %5'i koçluğa döner: 100 kişilik boşlukta yarım saatte 10 koltuk (15 dk), 3 kişide hiç."""
+  import numpy as np
+  from ortak.kocluk_kapasitesi import reserve_pool
+  state={'status_rules':dict(defaults(),enabled=True,automatic=True,coaching_by_leader=True,coaching_share_rate=.05)}
+  for count,expected in [(100,10),(3,0)]:
+   with self.subTest(count=count):
+    rows=[row(str(i)) for i in range(1,count+1)];staff=[emp(str(i)) for i in range(1,count+1)];grid=demand(slots=range(1,49))
+    out,_,_=reserve_pool(state,rows,grid,staff,[],np.zeros(len(grid)),{},{})
+    noon=[x for x in out if '12:00'<=x['start'][11:16]<'12:30'];self.assertEqual(sum(x['capacity'] for x in noon),expected)
