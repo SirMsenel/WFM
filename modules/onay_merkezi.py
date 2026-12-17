@@ -26,7 +26,10 @@ def simulation_actions():
             from html import escape
             st.markdown(f'<div style="padding:15px 17px;border-radius:16px;background:linear-gradient(135deg,#eef7f8,#f5f1fb);border:1px solid #dce7ed"><div style="display:flex;justify-content:space-between;gap:12px"><span><small style="color:#b27a2f">ONAY BEKLİYOR</small><h4 style="margin:4px 0">{escape(item["kind"])} · {escape(item["month"])}</h4></span><span style="text-align:right"><b>{escape(item.get("actor_name",item.get("actor","—")))}</b><br><small>{escape(item.get("created_at","")[:16].replace("T"," "))}</small></span></div><div style="margin-top:9px;color:#5d707c">{escape(item["reason"])}</div></div>',unsafe_allow_html=True)
             scenario=item.get('scenario') or []
-            if scenario:
+            if item.get('report'):
+                from ortak.simulasyon_gecmisi import report_html
+                st.markdown(report_html(item['report'],item['kind']),unsafe_allow_html=True)
+            elif scenario:
                 frame=__import__('pandas').DataFrame(scenario);month_rows=frame[frame['Ay'].astype(str)==str(item['month'])] if 'Ay' in frame else frame.head(3)
                 if not month_rows.empty:st.dataframe(month_rows[[c for c in ['Senaryo','Mevcut personel','Gerekli personel','Önerilen alım','Simüle SL (%)'] if c in month_rows]],hide_index=True,use_container_width=True)
             note=st.text_input('Karar notu',key='sim_approval_note_'+str(item['id']));detail,x,y=st.columns([1.25,1,1])
@@ -47,6 +50,6 @@ def render():
     from modules.yayin_onay_ekrani import render as publications
     from modules.statu_degisimi import render_requests
     from ortak.talep_gorunumu import render_center
-    pages={'Personel İşlemleri':personnel,'Personel Talepleri':lambda:render_center('all','central_requests'),'Statü Değişimleri':lambda:render_requests(s)}
+    pages={'Personel İşlemleri':personnel,'Personel Talepleri':lambda:render_center('all','central_requests'),'Statü ve Koçluk Talepleri':lambda:render_requests(s)}
     if role in {'wfm','planning_manager','manager','assistant_manager','moderator'}:pages={'Plan Yayın Onayları':publications,'Simülasyon Aksiyonları':simulation_actions,'Statü Yönetimi':__import__('modules.statu_yonetimi',fromlist=['render']).render,**pages}
     sections('nav_approval_center',pages)

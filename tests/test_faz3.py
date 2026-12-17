@@ -52,7 +52,16 @@ class SwapTests(Base):
  def test_different_groups_cannot_swap(self):
   from ortak.statu_degisimleri import validate
   people={'1':dict(emp('1'),team_lead='Lead'),'2':dict(emp('2',group='akademi'),team_lead='Lead')};a,b=records(self.s)
-  with self.assertRaisesRegex(ValueError,'grup'):validate(self.s,a,b,people,[a,b])
+  with self.assertRaisesRegex(ValueError,'kaynak'):validate(self.s,a,b,people,[a,b])
+ def test_swap_matches_language_then_source_not_team(self):
+  """Önce dil, sonra kaynak eşleşir; farklı ekipten personel de uygun karşı taraftır."""
+  from ortak.statu_degisimleri import validate
+  a,b=records(self.s)
+  other_team={'1':dict(emp('1'),team_lead='Lead'),'2':dict(emp('2'),team_lead='Başka Lider',location='Başka şehir')}
+  try:validate(self.s,a,b,other_team,[a,b])
+  except ValueError as exc:self.assertNotRegex(str(exc),'dil|kaynak|ekip')
+  other_language={'1':dict(emp('1'),team_lead='Lead'),'2':dict(emp('2'),team_lead='Lead',language='en')}
+  with self.assertRaisesRegex(ValueError,'dil'):validate(self.s,a,b,other_language,[a,b])
  def test_stale_request_cannot_overwrite_updated_status(self):
   submit(self.s,'status1','status2','Talep');self.s['profile']={'position':'agent','username':'u2','employee_id':'2'};decide(self.s,requests(self.s)[0],True)
   with connect(self.s['workspace_db_path']) as db:p=loads(db.execute("SELECT payload FROM planned_breaks WHERE id='status1'").fetchone()[0]);p['start']=str(FUTURE)+' 11:00:00';db.execute("UPDATE planned_breaks SET payload=? WHERE id='status1'",(dumps(p),))

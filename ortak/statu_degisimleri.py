@@ -21,7 +21,9 @@ def validate(state,a,b,people,existing):
     if str(a['employee_id'])==str(b['employee_id']):raise ValueError('Farklı bir personel seçin.')
     if a['start'][:10]!=b['start'][:10]:raise ValueError('Aynı gün içindeki statüler değiştirilebilir.')
     pa,pb=people[str(a['employee_id'])],people[str(b['employee_id'])]
-    if (pa['work_type'],pa.get('language','tr'),pa.get('team_lead'))!=(pb['work_type'],pb.get('language','tr'),pb.get('team_lead')):raise ValueError('Aynı grup, dil ve ekip içinden uygun personel seçin.')
+    # Eşleşme önce dil, sonra kaynak (Full Time / Akademi / Dış kaynak) üzerinden yapılır; ekip ve lokasyon aranmaz.
+    if (pa.get('language') or 'tr')!=(pb.get('language') or 'tr'):raise ValueError('Değişim yalnızca aynı dildeki personelle yapılabilir.')
+    if pa['work_type']!=pb['work_type']:raise ValueError('Değişim yalnızca aynı kaynaktaki (Full Time / Akademi / Dış kaynak) personelle yapılabilir.')
     durations=[(pd.Timestamp(r['end'])-pd.Timestamp(r['start'])).total_seconds() for r in (a,b)]
     if durations[0]!=durations[1]:raise ValueError('Değiştirilecek süreler eşit olmalı.')
     if min(pd.Timestamp(a['start']),pd.Timestamp(b['start']))<pd.Timestamp(__import__('ortak.demo_zamani',fromlist=['now']).now(state)):raise ValueError('Başlamış veya geçmiş statü değiştirilemez.')

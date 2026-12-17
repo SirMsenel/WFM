@@ -263,6 +263,6 @@ else:st.write('Other page')
   s=state();s['profile']=dict(s['employees_cache'][0]);s['published_shift_plan']=[dict(row(),language='tr')]
   at=self.app('from modules.tracking.my_shift import render\nrender()',s)
   at.date_input(key='my_shift_range_v2').set_value((DAY,DAY)).run();self.assertFalse(at.exception)
-  self.assertTrue(any('Gece adedi' in m.value for m in at.markdown));self.assertTrue(any('modern-roster' in m.value for m in at.markdown))
+  self.assertTrue(any('Gece adedi' in m.value for m in at.markdown));self.assertTrue(any('rr-table' in m.value for m in at.markdown))
 
 if __name__=='__main__':unittest.main()

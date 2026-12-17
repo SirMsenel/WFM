@@ -46,6 +46,18 @@ def render():
             if 'max_end_time' in rule:
                 rule['max_end_time']=clock('Grup son çıkış',time.fromisoformat(rule['max_end_time']),key='p7_last_'+group).strftime('%H:%M');rule['max_end_is_hard']=st.checkbox('Bitiş sınırı Hard',rule.get('max_end_is_hard',True),key='p7_hard_'+group);rule['override_required_if_violate']=st.checkbox('Soft aşımında onay iste',rule.get('override_required_if_violate',True),key='p7_soft_'+group)
     with st.container(border=True):
+        from ortak.yillik_izin import rules as leave_rules
+        import pandas as pd
+        st.markdown('#### Yıllık izin hakedişi');leave=leave_rules(s)
+        st.caption('Personel, işe giriş yıldönümünde kıdemine denk gelen kademedeki gün sayısını hak eder. İzin yılı her yıldönümünde yenilenir; kullanım yayınlanmış plandaki yıllık izin günlerinden sayılır.')
+        x,y=st.columns([1,2])
+        with x:leave['min_service_years']=number('İlk hakediş için gereken kıdem (yıl)',0,5,int(leave['min_service_years']),key='annual_leave_min_years')
+        with y:
+            table=st.data_editor(pd.DataFrame(leave['tiers']).rename(columns={'years':'Kıdem (yıl ve üstü)','days':'Yıllık izin (gün)'}),num_rows='dynamic',hide_index=True,width='stretch',key='annual_leave_tiers',
+                                 column_config={'Kıdem (yıl ve üstü)':st.column_config.NumberColumn(min_value=0,max_value=50,step=1,required=True),'Yıllık izin (gün)':st.column_config.NumberColumn(min_value=0,max_value=60,step=1,required=True)})
+            leave['tiers']=[{'years':int(t['Kıdem (yıl ve üstü)']),'days':int(t['Yıllık izin (gün)'])} for t in table.dropna().to_dict('records')]
+        r['annual_leave']=leave
+    with st.container(border=True):
         st.markdown('#### Kapasite ve ek mesai');capacity=r.setdefault('capacity',{})
         st.caption('Bu kurallar ihtiyacı kapatırken sistemin ne kadar esneyebileceğini belirler; personelin çalışma süresi ve dinlenme kuralları yine korunur.')
         x,y=st.columns(2)

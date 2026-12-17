@@ -494,16 +494,37 @@ def _employee_picker_if_allowed(current_profile):
     return people[selected]
 
 
+def _hhmm(hours):
+    minutes=round(float(hours)*60)
+    return f'{minutes//60:02d}:{minutes%60:02d}'
+
+
+def _period_preset(key):
+    from ortak.demo_zamani import today as active_today
+    today=active_today(st.session_state);choice=st.session_state.get(key+'_preset')
+    if choice=='Bu hafta':a=today-timedelta(days=today.weekday());b=a+timedelta(days=6)
+    elif choice=='Geçen hafta':a=today-timedelta(days=today.weekday()+7);b=a+timedelta(days=6)
+    elif choice=='Bu ay':a=today.replace(day=1);b=today.replace(day=calendar.monthrange(today.year,today.month)[1])
+    else:return
+    st.session_state[key]=(a,b)
+
+
 def _compact_period():
-    from zoneinfo import ZoneInfo
-    now=datetime.now(ZoneInfo('Europe/Istanbul')).date()
-    first=now.replace(day=1);last=now.replace(day=calendar.monthrange(now.year,now.month)[1])
-    with st.container(border=True):
-        st.markdown('#### İncelenecek Vardiya Dönemi')
-        selected=st.date_input('Vardiya tarih aralığı',value=(first,last),key='my_shift_range_v2')
+    """Sayfanın bölüm başlıklarıyla aynı dilde, çerçevesiz dönem seçimi: hızlı seçim + tarih aralığı."""
+    from ortak.demo_zamani import today as active_today
+    key='my_shift_range_v2';today=active_today(st.session_state)
+    if key not in st.session_state:
+        st.session_state[key]=(today.replace(day=1),today.replace(day=calendar.monthrange(today.year,today.month)[1]))
+    st.markdown('<div style="margin:6px 0 10px;padding-left:11px;border-left:4px solid #8cc7cf"><div style="font-size:17px;font-weight:750;color:#24485a">İncelenecek Vardiya Dönemi</div>'
+                '<div style="font-size:12.5px;color:#6b808b;margin-top:3px">Hızlı seçimle ya da tarih aralığını değiştirerek aşağıdaki özetleri ve tabloyu güncelle.</div></div>',unsafe_allow_html=True)
+    # İki alan eşit genişlikte; hızlı seçim düğmeleri tarih kutusunun yüksekliğini alır ve satırı eşit doldurur.
+    st.markdown('<style>.st-key-my_shift_range_v2_preset [data-testid="stButtonGroup"]>div{display:flex;width:100%;gap:8px}'
+                '.st-key-my_shift_range_v2_preset button{flex:1 1 0;min-height:40px!important;height:40px;border-radius:8px!important;margin:0!important}</style>',unsafe_allow_html=True)
+    left,right=st.columns(2,vertical_alignment='bottom',gap='medium')
+    selected=left.date_input('Tarih aralığı',key=key,format='DD.MM.YYYY',on_change=lambda:st.session_state.update({key+'_preset':None}))
+    right.segmented_control('Hızlı seçim',['Bu hafta','Geçen hafta','Bu ay'],key=key+'_preset',width='stretch',on_change=_period_preset,args=(key,))
     if len(selected)!=2:st.info('Başlangıç ve bitiş tarihini seçin.');return None
     return selected
-
 
 def render():
     from html import escape
@@ -523,7 +544,7 @@ def render():
     records=[r for r in history_rows(st.session_state,start-timedelta(days=1),end) if str(r.get('employee_id'))==str(target.get('employee_id')) and str(start-timedelta(days=1))<=str(r.get('date'))<=str(end)]
     if not records:st.info('Bu personel ve tarih aralığı için yayınlanmış vardiya yok.');return
     summary=shift_stats(records,start,end);counts=summary['status_counts']
-    cards=[('Toplam saat',f"{summary['total_hours']:.1f}"),('Çalıştığı gün',summary['work_days']),('OFF',summary['off_days']),('Rapor',counts.get('RAPOR',0)),('Yıllık izin',counts.get('YILLIK_IZIN',0)),('Diğer izin',sum(v for k,v in counts.items() if k not in {'OFF','RAPOR','YILLIK_IZIN'}))]
+    cards=[('Toplam saat',_hhmm(summary['total_hours'])),('Çalıştığı gün',summary['work_days']),('OFF',summary['off_days']),('Rapor',counts.get('RAPOR',0)),('Yıllık izin',counts.get('YILLIK_IZIN',0)),('Diğer izin',sum(v for k,v in counts.items() if k not in {'OFF','RAPOR','YILLIK_IZIN'}))]
     from ortak.modern_kartlar import metric_cards
     metric_cards(cards)
 
@@ -531,28 +552,56 @@ def render():
     columns=st.columns(5)
     for col,(name,hint,_,__,bg,fg) in zip(columns,WINDOWS):
         with col:
-            st.markdown(f'<div style="background:linear-gradient(135deg,{bg},#fff);border:1px solid {bg};border-radius:20px;padding:20px;text-align:center;color:{fg}"><b>{name}</b><div style="font-size:28px;font-weight:750;margin:8px 0">{summary["parts"][name]:.1f} sa</div><small>{hint}</small></div>',unsafe_allow_html=True)
+            st.markdown(f'<div style="background:linear-gradient(135deg,{bg},#fff);border:1px solid {bg};border-radius:20px;padding:20px;text-align:center;color:{fg}"><b>{name}</b><div style="font-size:28px;font-weight:750;margin:8px 0">{_hhmm(summary["parts"][name])}</div><small>{hint}</small></div>',unsafe_allow_html=True)
     with columns[4]:st.markdown(f'<div style="background:linear-gradient(135deg,#2c2554,#5b4b91);border-radius:20px;padding:20px;text-align:center;color:white"><b>Gece adedi</b><div style="font-size:28px;font-weight:750;margin:8px 0">{summary["night_count"]}</div><small>Geceye girilen vardiya</small></div>',unsafe_allow_html=True)
-    st.divider();st.markdown('### Vardiya Tablosu')
-    output=[]
-    for r in sorted(records,key=lambda r:r['date']):
-        interval=bounds(r)
-        hours=0.
-        if interval:
-            a=max(pd.Timestamp(interval[0]),pd.Timestamp(start));b=min(pd.Timestamp(interval[1]),pd.Timestamp(end)+pd.Timedelta(days=1));hours=max(0.,(b-a).total_seconds()/3600)
-            if not hours:continue
-        elif str(r['date'])<str(start):continue
-        code=r.get('shift_code');label=SHIFT_LABELS.get(code,code)
-        if interval and code!='GECE':
-            hour=interval[0].hour;part='Sabah' if 8<=hour<13 else 'İkindi' if 13<=hour<17 else 'Akşam' if hour>=17 else 'Gece'
-            label='Çalışma'
-        output.append({'Tarih':r['date'],'Gün':DAY_NAMES[pd.Timestamp(r['date']).weekday()],'Durum':label,'Başlangıç':r.get('start') or '—','Bitiş':r.get('end') or '—','Saat':f'{round(hours*60)//60:02d}:{round(hours*60)%60:02d}'})
-    from ortak.takvim_gorunumu import render_calendar
+    st.divider()
     from ortak.mola_servisi import records as status_records
-    statuses=[x for x in status_records(st.session_state) if str(x['employee_id'])==str(target['employee_id']) and str(start)<=str(x.get('date') or x['start'][:10])<=str(end) and x['status']!='İptal']
-    for month in pd.period_range(start,end,freq='M'):
-        left=max(start,month.start_time.date());right=min(end,month.end_time.date());st.markdown(f'#### {month.year} · {month.month:02d}')
-        while left<=right:
-            week_end=min(right,left+timedelta(days=6-left.weekday()))
-            render_calendar(records,[target],left,week_end,key='my_published_roster_'+str(left),statuses=statuses)
-            left=week_end+timedelta(days=1)
+    statuses=[x for x in status_records(st.session_state) if str(x['employee_id'])==str(target['employee_id']) and x['status']!='İptal']
+    rows=[]
+    for r in sorted(records,key=lambda r:r['date']):
+        if str(r['date'])<str(start):continue
+        interval=bounds(r);code=r.get('shift_code')
+        if interval:
+            a,b=pd.Timestamp(interval[0]),pd.Timestamp(interval[1])
+            used=[x for x in statuses if a<=pd.Timestamp(x['start'])<b]
+            rows.append({'date':r['date'],'shift':(a,b),'night':code=='GECE' or a.hour>=20 or a.hour<5,'hours':(b-a).total_seconds()/3600,'statuses':used})
+        else:rows.append({'date':r['date'],'label':SHIFT_LABELS.get(code,code or '—'),'statuses':[]})
+    st.markdown(_roster_rows_html(target,start,end,rows,DAY_NAMES),unsafe_allow_html=True)
+
+
+def _roster_rows_html(person,start,end,rows,day_names):
+    """Takip vardiya tablosu: her gün bir satır (Tarih · Gün · Vardiya · Statü kullanımı), üstünde üç özet kartı."""
+    from html import escape
+    from ortak.statu_kartlari import STATUS_COLORS
+    work=[r for r in rows if 'shift' in r];hours=sum(r['hours'] for r in work)
+    def card(label,value,hint,color):
+        return (f'<div style="flex:1;min-width:200px;padding:14px 18px;border:1px solid {color}2e;border-radius:16px;background:linear-gradient(120deg,{color}10,#fff)">'
+                f'<div style="font-size:11.5px;font-weight:700;letter-spacing:.05em;color:{color}">{escape(label)}</div>'
+                f'<div style="font-size:19px;font-weight:750;color:#1f4456;margin-top:6px">{escape(value)}</div><div style="font-size:12px;color:#6b808b;margin-top:2px">{escape(hint)}</div></div>')
+    cards=('<div style="display:flex;gap:12px;flex-wrap:wrap;margin:4px 0 14px">'
+           +card('PERSONEL',str(person.get('full_name') or '—'),f"Sicil {person.get('sicil_no') or person.get('employee_id')}",'#0b87a0')
+           +card('SEÇİLİ TARİH ARALIĞI',f'{start:%d.%m.%Y} – {end:%d.%m.%Y}',f'{(end-start).days+1} gün','#8a55d4')
+           +card('ÇALIŞMA',f'{len(work)} gün · {_hhmm(hours)} saat',f"{sum(len(r['statuses']) for r in rows)} planlı statü",'#5a9a1e')+'</div>')
+    body=[]
+    for r in rows:
+        d=pd.Timestamp(r['date']);weekend=d.weekday()>=5
+        if 'shift' in r:
+            a,b=r['shift'];color='#5b4b91' if r['night'] else '#0b87a0'
+            shift=(f'<span class="rr-shift" style="background:{color}12;border-color:{color}40;color:{color}">{"🌙 " if r["night"] else ""}{a:%H:%M} – {b:%H:%M}</span>'
+                   f'<span class="rr-hours">{_hhmm(r["hours"])}</span>')
+        else:shift=f'<span class="rr-off">{escape(str(r["label"]))}</span>'
+        chips=''.join(f'<span class="rr-chip" style="color:{STATUS_COLORS.get(x["kind"],"#66869c")};border-color:{STATUS_COLORS.get(x["kind"],"#66869c")}40;background:{STATUS_COLORS.get(x["kind"],"#66869c")}0f"><b>{escape(x["kind"])}</b> {pd.Timestamp(x["start"]):%H:%M}–{pd.Timestamp(x["end"]):%H:%M}</span>' for x in sorted(r['statuses'],key=lambda x:x['start'])) or '<span class="rr-none">—</span>'
+        body.append(f'<tr{" class=rr-weekend" if weekend else ""}><td class="rr-date">{d:%d.%m.%Y}</td><td>{escape(day_names[d.weekday()])}</td><td>{shift}</td><td class="rr-status">{chips}</td></tr>')
+    css=('<style>.rr-wrap{border:1px solid #dae5ee;border-radius:16px;overflow:auto;max-height:680px;box-shadow:0 5px 20px #173e5008}'
+         '.rr-table{width:100%;border-collapse:separate;border-spacing:0;font-size:13px}'
+         '.rr-table th{background:#edf5f8;color:#254c61;text-align:left;padding:11px 14px;position:sticky;top:0;z-index:1;font-weight:700;border-bottom:1px solid #dce7ed}'
+         '.rr-table td{padding:9px 14px;border-bottom:1px solid #eff3f7;color:#2c4b5b;vertical-align:middle}'
+         '.rr-table tr.rr-weekend td{background:#fafbfd}.rr-date{font-weight:650;white-space:nowrap}'
+         '.rr-shift{display:inline-block;padding:5px 11px;border:1px solid;border-radius:9px;font-weight:700;white-space:nowrap}'
+         '.rr-hours{margin-left:8px;font-size:11.5px;color:#6b808b}'
+         '.rr-off{display:inline-block;padding:5px 11px;border-radius:9px;background:#f1f4f7;color:#7d8f99;font-weight:650}'
+         '.rr-status{display:flex;flex-wrap:wrap;gap:6px}.rr-chip{display:inline-block;padding:3px 9px;border:1px solid;border-radius:999px;font-size:12px;white-space:nowrap}'
+         '.rr-none{color:#a7b5bd}</style>')
+    return (css+cards+'<div style="font-size:17px;font-weight:750;color:#24485a;margin:4px 0 8px">Vardiya Tablosu</div>'
+            '<div class="rr-wrap"><table class="rr-table"><thead><tr><th style="width:120px">Tarih</th><th style="width:110px">Gün</th><th style="width:230px">Vardiya</th><th>Statü kullanımı</th></tr></thead>'
+            f'<tbody>{"".join(body)}</tbody></table></div>')

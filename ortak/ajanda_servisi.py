@@ -61,7 +61,8 @@ def remove_block(state,ident):
         db.execute('DELETE FROM manager_agenda WHERE id=?',(ident,));append_audit(db,'Ajandadan planlı iş kaldırıldı',p,{'id':ident})
 
 
-def add_coaching(state,eid,start,minutes=15,opening_id=None):
+def add_coaching(state,eid,start,minutes=15,opening_id=None,dry_run=False):
+    """dry_run=True: tüm kontrolleri çalıştırır, hiçbir şey yazmaz (liste yalnızca onaylanabilir saatleri gösterir)."""
     p=state['profile'];eid=str(eid);all_people=get_people(state);person=next((x for x in visible_people(p,all_people) if str(x['employee_id'])==eid),None)
     if p.get('position') not in MANAGEMENT or person is None:raise ValueError('Yalnızca yetki kapsamındaki personele görüşme atayabilirsin.')
     a=pd.Timestamp(start);b=a+pd.Timedelta(minutes=int(minutes))
@@ -107,6 +108,8 @@ def add_coaching(state,eid,start,minutes=15,opening_id=None):
                 other=loads(record[0])
                 if other.get('status')!='İptal' and str(other['employee_id'])==eid and other.get('kind')=='Koçluk' and week<=pd.Timestamp(other['start'])<week_end:raise ValueError('Bu personel aynı hafta zaten koçluk aldı. Grup kuralı ikinci görüşmeye izin vermiyor.')
         if used+minutes>target:raise ValueError('Personelin aylık koçluk hedefi aşılır; başka dönem veya süre seçin.')
+        if opening_id and int(slot.get('remaining_capacity',1))<1:raise ValueError('Koçluk kontenjanı doldu; listeyi yenileyin.')
+        if dry_run:return None
         payload={'employee_id':eid,'date':str(a.date()),'kind':'Koçluk','start':str(a),'end':str(b),'status':'Planlı','leader':p['username'],**({'opening_id':opening_id} if opening_id else {})}
         db.execute('INSERT INTO manager_agenda VALUES(?,?,?,?,?,?,?)',(ident,p['username'],eid,str(a),str(b),'Koçluk',dumps({'name':person['full_name'],**({'opening_id':opening_id} if opening_id else {})})))
         db.execute('INSERT INTO planned_breaks VALUES(?,?,?)',(ident,'AGENDA',dumps(payload)))
@@ -117,6 +120,12 @@ def add_coaching(state,eid,start,minutes=15,opening_id=None):
             db.execute("UPDATE coaching_openings SET status=?,payload=? WHERE id=? AND status='Açık'",('Açık' if remaining else 'Atandı',dumps(slot),opening_id))
         append_audit(db,'Koçluk atandı',p,payload)
     return ident
+
+
+def coaching_possible(state,eid,start,minutes=15,opening_id=None):
+    """Onaylansa hata vermeyecek bir koçluk saati mi?"""
+    try:add_coaching(state,eid,start,minutes,opening_id=opening_id,dry_run=True);return True
+    except ValueError:return False
 
 
 def save_week(state,week,entries):

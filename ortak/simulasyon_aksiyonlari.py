@@ -20,11 +20,11 @@ def list_actions(state):
     with connect(path) as db:return [dict(loads(row['payload']),id=row['id']) for row in db.execute('SELECT id,payload FROM simulation_actions ORDER BY id DESC')]
 
 
-def submit(state,month,kind,reason,scenario):
+def submit(state,month,kind,reason,scenario,report=None):
     profile=state.get('profile') or {}
     if profile.get('position') not in APPROVAL_ROLES or not str(reason).strip():raise ValueError('Aksiyon talebi için yetkili kullanıcı ve gerekçe gerekli.')
     payload={'month':str(month),'kind':str(kind),'reason':str(reason).strip(),'actor':profile.get('username'),'actor_name':profile.get('full_name',profile.get('username')),
-             'status':'Onay bekliyor','created_at':datetime.now(ZoneInfo('Europe/Istanbul')).isoformat(),'scenario':scenario}
+             'status':'Onay bekliyor','created_at':datetime.now(ZoneInfo('Europe/Istanbul')).isoformat(),'scenario':[{str(k):v for k,v in row.items()} for row in scenario],'report':report}
     init(state['workspace_db_path'])
     with connect(state['workspace_db_path']) as db:
         ident=db.execute('INSERT INTO simulation_actions(payload) VALUES(?)',(dumps(payload),)).lastrowid

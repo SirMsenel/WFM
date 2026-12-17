@@ -4,7 +4,7 @@ from collections import defaultdict
 from html import escape
 import pandas as pd
 import streamlit as st
-from ortak.ajanda_servisi import rows,save_week,add_coaching,MANAGEMENT
+from ortak.ajanda_servisi import rows,save_week,add_coaching,coaching_possible,MANAGEMENT
 from ortak.personel import get_people,visible_people
 from ortak.cagri_tahmin_servisi import DAY_NAMES
 from ortak.takvim_gorunumu import modern_grid,render_calendar
@@ -36,7 +36,18 @@ def _context():
     week=pd.Timestamp(chosen)-pd.Timedelta(days=chosen.weekday());end=week+pd.Timedelta(days=6)
     own=rows(s);work=[r for r in own if r['kind']=='Çalışma']
     current=[r for r in own if pd.Timestamp(r['start'])<end+pd.Timedelta(days=1) and pd.Timestamp(r['end'])>week]
+    _week_cards(week,end)
     return {'today':today,'week':week,'end':end,'work':work,'current':current}
+
+
+
+def _week_cards(week,end):
+    """Ajanda haftasının altında yatay iki kart: hafta başı ve hafta sonu."""
+    def card(label,day,color):
+        return (f'<div style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 16px;border-radius:12px;background:#fff;border:1px solid #dbe7ee;border-left:4px solid {color}">'
+                f'<span style="font-size:11px;font-weight:700;letter-spacing:.05em;color:{MUTED}">{label}</span>'
+                f'<span style="font-size:15px;font-weight:750;color:{INK}">{day:%d.%m.%Y} <span style="font-size:12.5px;font-weight:500;color:{MUTED}">· {DAY_NAMES[day.weekday()]}</span></span></div>')
+    st.markdown('<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:-4px 0 12px">'+card('HAFTA BAŞI',week,'#0b87a0')+card('HAFTA SONU',end,'#8a55d4')+'</div>',unsafe_allow_html=True)
 
 
 def _header(ctx):
@@ -46,9 +57,61 @@ def _header(ctx):
     metric_cards([('Haftalık çalışma',f"{sum(minutes(r) for r in current if r['kind']=='Çalışma')/60:.2f} saat"),('Planlı koçluk',sum(r['kind']=='Koçluk' for r in current)),('Görüşmelere ayrılan süre',f"{sum(minutes(r) for r in current if r['kind']=='Koçluk'):.0f} dk"),('Koçluğa kapalı plan',sum(r['kind'] not in {'Çalışma','Koçluk'} for r in current))])
 
 
+def _team(s,profile):
+    """Yöneticinin/takım liderinin altında çalışan personel; yönetici kendi adıyla eşleşen ekibi görür."""
+    people=visible_people(profile,get_people(s))
+    if profile.get('position')=='tl':
+        own=[x for x in people if str(x.get('team_lead','')).casefold()==str(profile.get('full_name','')).casefold()]
+        if own:people=own
+    if profile.get('position') in {'manager','assistant_manager'}:
+        own=[x for x in people if str(x.get('manager','')).casefold()==str(profile.get('full_name','')).casefold()]
+        if own:people=own
+    return people
+
+
+def _bars(title,counts,colors,ordered=False):
+    total=sum(counts.values()) or 1;rows=''
+    for i,(label,count) in enumerate(counts.items() if ordered else sorted(counts.items(),key=lambda x:-x[1])):
+        color=colors[i%len(colors)];share=100*count/total
+        rows+=(f'<div style="margin-top:9px"><div style="display:flex;justify-content:space-between;font-size:12.5px;color:{INK}"><span>{escape(label)}</span><span><b>{count}</b> <span style="color:{MUTED}">· %{share:.0f}</span></span></div>'
+               f'<div style="height:7px;border-radius:99px;background:#eef3f6;margin-top:4px;overflow:hidden"><div style="width:{share:.1f}%;height:100%;border-radius:99px;background:{color}"></div></div></div>')
+    return f'<div style="padding:13px 15px;border:1px solid #e3ebef;border-radius:14px;background:#fff"><div style="font-size:12px;font-weight:700;color:{MUTED};letter-spacing:.03em">{escape(title)}</div>{rows}</div>'
+
+
+def _team_box(ctx):
+    """Ekibim kutusu: personel sayısı, dil/çalışma biçimi/kıdem dağılımı ve haftanın kısa özeti."""
+    s=st.session_state;p=s['profile'];week,end,current,today=ctx['week'],ctx['end'],ctx['current'],pd.Timestamp(ctx['today'])
+    from ortak.personel import WORK_LABELS,LANG_LABELS
+    team=_team(s,p);ids={str(x['employee_id']) for x in team}
+    starts=[pd.to_datetime(x.get('employment_start'),errors='coerce') for x in team];months=[(today-d).days/30.44 for d in starts if not pd.isna(d) and d<=today]
+    average=sum(months)/len(months) if months else None
+    tenure='—' if average is None else (f'{int(average//12)} yıl {int(average%12)} ay' if average>=12 else f'{average:.0f} ay')
+    bands={'0–6 ay':0,'6–12 ay':0,'1–2 yıl':0,'2 yıl +':0}
+    for m in months:bands['0–6 ay' if m<6 else '6–12 ay' if m<12 else '1–2 yıl' if m<24 else '2 yıl +']+=1
+    from ortak.sabit_demo import history_rows
+    from modules.vardiya_plani.vardiya_motoru import bounds
+    working=len({str(r['employee_id']) for r in history_rows(s,week,end) if str(r['employee_id']) in ids and bounds(r)})
+    coaching=sum(r['kind']=='Koçluk' for r in current)
+    from ortak.kocluk_talepleri import pending
+    waiting=sum(week.date()<=pd.Timestamp(r['start']).date()<=end.date() for r in pending(s))
+    tiles=[('Ekibimdeki personel',str(len(team)),'#0b87a0'),('Ortalama kıdem',tenure,'#8a55d4'),('Bu hafta vardiyası olan',f'{working} kişi','#5a9a1e'),('Bu hafta koçluk',f'{coaching} planlı · {waiting} talep','#c18e44')]
+    tile_html=''.join(f'<div style="padding:12px 14px;border-radius:14px;background:#fff;border:1px solid #e3ebef;border-top:3px solid {color}"><div style="font-size:12px;color:{MUTED}">{escape(label)}</div><div style="font-size:20px;font-weight:780;color:{INK};margin-top:4px">{escape(value)}</div></div>' for label,value,color in tiles)
+    palette=['#0b87a0','#8a55d4','#5a9a1e','#c18e44']
+    lang={};work={}
+    for x in team:
+        lang[LANG_LABELS.get(x.get('language') or 'tr',x.get('language'))]=lang.get(LANG_LABELS.get(x.get('language') or 'tr',x.get('language')),0)+1
+        work[WORK_LABELS.get(x.get('work_type'),x.get('work_type') or '—')]=work.get(WORK_LABELS.get(x.get('work_type'),x.get('work_type') or '—'),0)+1
+    charts=_bars('DİL',lang,palette)+_bars('ÇALIŞMA BİÇİMİ',work,palette)+_bars('KIDEM',{k:v for k,v in bands.items() if v},palette,ordered=True)
+    st.markdown(f'''<div style="padding:16px 18px;border:1px solid #dbe7ee;border-radius:18px;background:linear-gradient(120deg,#f2f9fa,#f6f3fc);margin:6px 0 14px">
+<div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap"><div><div style="font-size:18px;font-weight:780;color:{INK}">Ekibim</div><div style="font-size:12.5px;color:{MUTED};margin-top:2px">Altında çalışan personelin dağılımı ve bu haftanın kısa özeti</div></div>
+</div>
+<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin-top:14px">{tile_html}</div>
+<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin-top:10px">{charts}</div></div>''',unsafe_allow_html=True)
+
+
 # ---------------------------------------------------------------- Takvimim ve Koçluk
 def _calendar_page():
-    ctx=_context();_header(ctx)
+    ctx=_context();_team_box(ctx)
     week,end,current,today=ctx['week'],ctx['end'],ctx['current'],ctx['today']
     _section('Çalışma ve Görüşme Takvimim','Her gün vardiya saatin; altında görüşmelerin ve koçluğa kapattığın planlar.')
     st.markdown(agenda_week_html(current,week),unsafe_allow_html=True)
@@ -98,10 +161,6 @@ def _coaching(ctx):
     personal=[r for r in history_rows(s,week-pd.Timedelta(days=1),end) if str(r['employee_id'])==eid]
     _section('Personelin Vardiyası')
     render_calendar(personal,[person],week,end,key='agenda_person_shifts')
-    from ortak.statu_kartlari import render_person_day_timeline
-    days=list(pd.date_range(week,end));default=next((d for d in days if d.date()==today),days[0])
-    picked=st.segmented_control('Mesai planlayıcıda gösterilecek gün',days,default=default,format_func=_day_label,key=f'agenda_timeline_day_{eid}_{week.date()}') or default
-    render_person_day_timeline(s,eid,picked,personal)
     from ortak.kocluk_alanlari import eligible
     openings=[r for r in eligible(s,eid) if week.date()<=pd.Timestamp(r['start']).date()<=end.date()]
     from ortak.statu_kapasite_raporu import capacity_visible
@@ -113,21 +172,27 @@ def _coaching(ctx):
     groups=defaultdict(list)
     for r in openings:
         if pd.Timestamp(r['end'])-pd.Timestamp(r['start'])==pd.Timedelta(minutes=15):groups[(r['start'],r['end'])].append(r)
-    if not groups:st.info('Bu dönem için uygun 15 dakikalık görüşme saati yok.');return
+    capacity={k:sum(int(r.get('remaining_capacity',1)) for r in v) for k,v in groups.items()}
+    # Onayda reddedilecek saatleri (hat kapasitesi, haftalık/aylık sınır, kontenjan) hiç gösterme.
+    for key in list(groups):
+        groups[key]=[r for r in groups[key] if coaching_possible(s,eid,r['start'],15,opening_id=r['id'])][:1]
+        if not groups[key]:del groups[key]
+    if not groups:st.info('Bu hafta onaylanabilecek uygun görüşme saati yok. Hat kapasitesi, planlamanın açtığı kontenjan ve personelin haftalık/aylık koçluk sınırı birlikte kontrol edilir.');return
     dates=sorted({pd.Timestamp(a).date() for a,b in groups})
     chosen_day=st.segmented_control('Koçluk günü',dates,default=dates[0],format_func=lambda d:f'{d:%d.%m} {DAY_NAMES[d.weekday()]}',key='agenda_coach_day') or dates[0]
     if chosen_day not in dates:chosen_day=dates[0]
     windows=sorted(k for k in groups if pd.Timestamp(k[0]).date()==chosen_day)
     scope=(eid,str(week.date()),str(chosen_day))
     if s.get('_agenda_choice_scope')!=scope:s['_agenda_choice_scope']=scope;s.pop('agenda_coach_choice',None)
-    for offset in range(0,len(windows),6):
-        for col,choice in zip(st.columns(6),windows[offset:offset+6]):
-            selected=s.get('agenda_coach_choice')==choice;a,b=map(pd.Timestamp,choice)
-            tone='#2f8b69' if selected else '#168390'
-            with col:
-                capacity=f'<div style="font-size:11px;color:{MUTED};margin-top:2px">Açık kontenjan: {sum(int(r.get("remaining_capacity",1)) for r in groups[choice])}</div>' if show_capacity else ''
-                st.markdown(f'<div style="border:1px solid {tone}{"88" if selected else "33"};background:{tone}{"18" if selected else "0b"};border-radius:13px;padding:10px 6px 8px;text-align:center;margin-bottom:6px"><div style="font-size:16px;font-weight:780;color:{INK}">{a:%H:%M}</div><div style="font-size:11.5px;color:{MUTED}">→ {b:%H:%M} · {(b-a).total_seconds()/60:.0f} dk</div>{capacity}</div>',unsafe_allow_html=True)
-                if st.button('✓ Seçildi' if selected else 'Seç',type='primary' if selected else 'secondary',key='agenda_slot_'+eid+'_'+str(a.value),use_container_width=True):s['agenda_coach_choice']=choice;st.rerun()
+    from ortak.secim_kartlari import option_cards
+    cards=[]
+    for choice in windows:
+        a,b=map(pd.Timestamp,choice)
+        cards.append({'id':f'{a.value}_{b.value}','title':f'{a:%H:%M} – {b:%H:%M}','minutes':(b-a).total_seconds()/60,
+                      'note':f'Açık kontenjan: {capacity[choice]}' if show_capacity else None,'choice':choice})
+    current=s.get('agenda_coach_choice');current_id=f'{pd.Timestamp(current[0]).value}_{pd.Timestamp(current[1]).value}' if current else None
+    clicked=option_cards(cards,'agenda_'+eid,current_id,per_row=6)
+    if clicked:s['agenda_coach_choice']=next(c['choice'] for c in cards if c['id']==clicked);st.rerun()
     choice=s.get('agenda_coach_choice')
     if choice not in groups or choice not in windows:st.caption('Bir saat seçip onaylayabilirsin.');return
     item=groups[choice][0];a,b=map(pd.Timestamp,choice)
@@ -193,8 +258,57 @@ def _settings_page():
     _block_planner(ctx)
 
 
+OFF_LABELS={'OFF':'OFF','YILLIK_IZIN':'Yıllık izin','RAPOR':'Rapor','MAZERET_IZNI':'Mazeret izni','UCRETSIZ_IZIN':'Ücretsiz izin','EVLILIK_IZNI':'Evlilik izni','DOGUM_IZNI':'Doğum izni','TASINMA_IZNI':'Taşınma izni','SINAV':'Sınav','DERS':'Ders','BAYRAM':'Bayram'}
+LANG_COLORS={'tr':'#0b87a0','en':'#8a55d4','ar':'#c18e44'}
+
+
+def _team_shifts_html(team,shifts,week):
+    """Ekibin haftalık vardiyası; dil yalnızca renkle ayrılır (satır şeridi ve vardiya hapı)."""
+    from ortak.personel import LANG_LABELS
+    from modules.vardiya_plani.vardiya_motoru import bounds
+    days=list(pd.date_range(week,periods=7));by={(str(r['employee_id']),str(r['date'])[:10]):r for r in shifts}
+    team=sorted(team,key=lambda x:(list(LANG_COLORS).index(x.get('language') or 'tr') if (x.get('language') or 'tr') in LANG_COLORS else 9,x['full_name']))
+    head=''.join(f'<th>{d:%d.%m}<br><span>{DAY_NAMES[d.weekday()]}</span></th>' for d in days)
+    body=[]
+    for person in team:
+        lang=person.get('language') or 'tr';color=LANG_COLORS.get(lang,'#5a9a1e');cells=[]
+        for d in days:
+            r=by.get((str(person['employee_id']),str(d.date())))
+            span=bounds(r) if r else None
+            if span:
+                night=span[0].hour>=20 or span[0].hour<5
+                cells.append(f'<td><span class="ts-pill" style="background:{color}14;border-color:{color}40;color:{color}">{"🌙 " if night else ""}{span[0]:%H:%M}–{span[1]:%H:%M}</span></td>')
+            else:
+                code=(r or {}).get('shift_code');label=OFF_LABELS.get(code,str(code).replace('_',' ').title()) if code else '—'
+                cells.append(f'<td><span class="ts-off">{escape(str(label))}</span></td>')
+        body.append(f'<tr><td class="ts-name" style="box-shadow:inset 4px 0 0 {color}"><b>{escape(person["full_name"])}</b><span>{escape(LANG_LABELS.get(lang,lang))}</span></td>{"".join(cells)}</tr>')
+    legend=''.join(f'<span class="ts-leg"><i style="background:{c}"></i>{escape(LANG_LABELS.get(k,k))}</span>' for k,c in LANG_COLORS.items() if any((x.get('language') or 'tr')==k for x in team))
+    css=('<style>.ts-wrap{border:1px solid #dae5ee;border-radius:16px;overflow:auto;max-height:640px;box-shadow:0 5px 20px #173e5008}'
+         '.ts-table{border-collapse:separate;border-spacing:0;width:100%;font-size:12.5px}'
+         '.ts-table th{background:#edf5f8;color:#254c61;padding:10px 8px;position:sticky;top:0;z-index:2;font-weight:700;border-bottom:1px solid #dce7ed;text-align:center}'
+         '.ts-table th span{font-weight:500;color:#6b808b;font-size:11px}'
+         '.ts-table td{padding:7px 8px;border-bottom:1px solid #eff3f7;text-align:center;white-space:nowrap}'
+         '.ts-table th:first-child,.ts-name{position:sticky;left:0;text-align:left!important;background:#f8fbfd;min-width:170px;z-index:1}'
+         '.ts-table th:first-child{z-index:3}.ts-name b{display:block;color:#24465a;font-weight:650}.ts-name span{font-size:11px;color:#6b808b}'
+         '.ts-pill{display:inline-block;min-width:92px;padding:6px 9px;border:1px solid;border-radius:9px;font-weight:650}'
+         '.ts-off{display:inline-block;min-width:92px;padding:6px 9px;border-radius:9px;background:#f1f4f7;color:#8a9aa4;font-weight:600}'
+         '.ts-legend{display:flex;gap:16px;margin:0 0 10px;font-size:12.5px;color:#4b6573}.ts-leg i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;vertical-align:-1px}</style>')
+    return css+f'<div class="ts-legend">{legend}</div><div class="ts-wrap"><table class="ts-table"><thead><tr><th>Personel</th>{head}</tr></thead><tbody>{"".join(body)}</tbody></table></div>'
+
+
+def _team_page():
+    s=st.session_state;ctx=_context();week,end=ctx['week'],ctx['end']
+    team=_team(s,s['profile'])
+    _section('Personelimin Haftalık Vardiyası',f'{week:%d.%m.%Y} – {end:%d.%m.%Y} · {len(team)} personel · renkler dili gösterir')
+    if not team:st.info('Yetki kapsamında personel yok.');return
+    from ortak.sabit_demo import history_rows
+    ids={str(x['employee_id']) for x in team}
+    shifts=[r for r in history_rows(s,week,end) if str(r['employee_id']) in ids]
+    st.markdown(_team_shifts_html(team,shifts,week),unsafe_allow_html=True)
+
+
 def render():
     s=st.session_state;p=s['profile'];st.title('📆 Ajanda')
     if p.get('position') not in MANAGEMENT:st.info('Bu takvim yönetim rolleri içindir.');return
     from ortak.gezinme import sections
-    sections('nav_agenda_views',{'Takvimim ve Koçluk':_calendar_page,'Çalışma Saatleri ve Planlar':_settings_page})
+    sections('nav_agenda_views',{'Takvimim ve Koçluk':_calendar_page,'Personelim':_team_page,'Çalışma Saatleri ve Planlar':_settings_page})

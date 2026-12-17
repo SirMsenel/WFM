@@ -109,6 +109,32 @@ class CancellationTests(Base):
   with connect(self.s['workspace_db_path']) as db:r=db.execute("SELECT status,version FROM status_swap_requests WHERE id='swap'").fetchone();self.assertEqual(tuple(r),('İptal',2))
 
 class LeaderSlotsUITests(Base):
+ def test_team_page_shows_only_own_team_with_language_colors(self):
+  from modules.ajanda import _team,_team_shifts_html,LANG_COLORS
+  import modules.ajanda as ajanda
+  people=[{'employee_id':'1','full_name':'Bir Kişi','team_lead':'Lead','language':'tr'},{'employee_id':'2','full_name':'İki Kişi','team_lead':'Lead','language':'en'},{'employee_id':'3','full_name':'Başka Ekip','team_lead':'Diğer','language':'tr'}]
+  original=(ajanda.visible_people,ajanda.get_people);ajanda.visible_people=lambda p,x:x;ajanda.get_people=lambda state:people
+  try:team=_team(self.s,{'position':'tl','full_name':'Lead'})
+  finally:ajanda.visible_people,ajanda.get_people=original
+  self.assertEqual([x['employee_id'] for x in team],['1','2'])
+  week=pd.Timestamp('2026-11-16');html=_team_shifts_html(team,[{'employee_id':'1','date':'2026-11-16','shift_code':'D1','start':'09:00','end':'18:00'},{'employee_id':'2','date':'2026-11-16','shift_code':'OFF','start':'00:00','end':'00:00'}],week)
+  self.assertIn('09:00–18:00',html);self.assertIn(LANG_COLORS['tr'],html);self.assertIn(LANG_COLORS['en'],html);self.assertNotIn('Başka Ekip',html);self.assertIn('OFF',html)
+ def test_leader_does_not_see_slots_that_approval_would_reject(self):
+  """Personel bu hafta koçluk aldıysa (haftada bir kuralı) kalan saatler listelenmez, onayda uyarı çıkmaz."""
+  from ortak.ajanda_servisi import add_work
+  from ortak.kocluk_alanlari import init as init_pool
+  from streamlit.testing.v1 import AppTest
+  day=(pd.Timestamp.now(tz='Europe/Istanbul').tz_localize(None)+pd.Timedelta(days=14)).normalize();self.s['profile']={'position':'tl','username':'lead','full_name':'Lead','employee_id':'90'};self.s['published_shift_plan']=[row(str(i),day=day.date()) for i in range(1,4)];self.s['sp_staffing_result_df']=demand(slots=range(1,49),count=0).assign(Tarih=day.date());self.s['status_rules']=dict(defaults(),enabled=True,automatic=True,coaching_by_leader=True,coaching_share_rate=1.);save_keys(self.s);init(self.s['workspace_db_path']);init_pool(self.s['workspace_db_path']);add_work(self.s,day+pd.Timedelta(hours=8),day+pd.Timedelta(hours=17))
+  with connect(self.s['workspace_db_path']) as db:
+   for n in [0,15]:
+    a=day+pd.Timedelta(hours=12,minutes=n);p={'employee_id':'*','date':str(day.date()),'kind':'Koçluk Alanı','start':str(a),'end':str(a+pd.Timedelta(minutes=15)),'pool':True,'eligible_employee_ids':['1','2'],'languages':['tr'],'capacity':2,'remaining_capacity':2,'operation_reserve_count':0.};db.execute('INSERT INTO coaching_openings VALUES(?,?,?,?,?)',('pool'+str(n),'pub','*','Açık',dumps(p)))
+  from ortak.ajanda_servisi import add_coaching,coaching_possible
+  add_coaching(self.s,'1',day+pd.Timedelta(hours=12),15,opening_id='pool0')
+  self.assertFalse(coaching_possible(self.s,'1',day+pd.Timedelta(hours=12,minutes=15),15,opening_id='pool15'))
+  at=AppTest.from_string('from modules.ajanda import render\nrender()',default_timeout=30)
+  for k,v in self.s.items():at.session_state[k]=v
+  at.session_state['agenda_week']=day.date();at.session_state['agenda_coach_person']='1';at.run();self.assertFalse(at.exception)
+  self.assertEqual([b for b in at.button if str(b.key).startswith('optbtn_agenda_')],[])
  def test_leader_selects_fifteen_minute_box_without_capacity_and_tracking_gets_meeting(self):
   from ortak.ajanda_servisi import add_work
   from ortak.kocluk_alanlari import init as init_pool
@@ -119,11 +145,11 @@ class LeaderSlotsUITests(Base):
     a=day+pd.Timedelta(hours=12,minutes=n);p={'employee_id':'*','date':str(day.date()),'kind':'Koçluk Alanı','start':str(a),'end':str(a+pd.Timedelta(minutes=15)),'pool':True,'eligible_employee_ids':['1','2'],'languages':['tr'],'capacity':2,'remaining_capacity':2,'operation_reserve_count':0.};db.execute('INSERT INTO coaching_openings VALUES(?,?,?,?,?)',('pool'+str(n),'pub','*','Açık',dumps(p)))
   at=AppTest.from_string('from modules.ajanda import render\nrender()',default_timeout=30)
   for k,v in self.s.items():at.session_state[k]=v
-  at.session_state['agenda_week']=day.date();at.run();self.assertFalse(at.exception);self.assertEqual(len([b for b in at.button if str(b.key).startswith('agenda_slot_')]),2);self.assertFalse(any('kontenjan' in m.value.lower() for m in list(at.markdown)+list(at.caption)));self.assertFalse(any(b.key=='agenda_assign_coach' for b in at.button))
-  next(b for b in at.button if str(b.key).startswith('agenda_slot_')).click().run();self.assertFalse(at.exception);at.button(key='agenda_assign_coach').click().run();self.assertFalse(at.exception);assigned=[r for r in records(self.s) if r['kind']=='Koçluk' and r['status']!='İptal'];self.assertEqual(len(assigned),1);self.assertEqual(pd.Timestamp(assigned[0]['end'])-pd.Timestamp(assigned[0]['start']),pd.Timedelta(minutes=15))
+  at.session_state['agenda_week']=day.date();at.run();self.assertFalse(at.exception);self.assertEqual(len([b for b in at.button if str(b.key).startswith('optbtn_agenda_')]),2);self.assertFalse(any('kontenjan' in m.value.lower() for m in list(at.markdown)+list(at.caption)));self.assertFalse(any(b.key=='agenda_assign_coach' for b in at.button))
+  next(b for b in at.button if str(b.key).startswith('optbtn_agenda_')).click().run();self.assertFalse(at.exception);at.button(key='agenda_assign_coach').click().run();self.assertFalse(at.exception);assigned=[r for r in records(self.s) if r['kind']=='Koçluk' and r['status']!='İptal'];self.assertEqual(len(assigned),1);self.assertEqual(pd.Timestamp(assigned[0]['end'])-pd.Timestamp(assigned[0]['start']),pd.Timedelta(minutes=15))
   tracking=AppTest.from_string('from modules.takip.benim_vardiyam import render\nrender()',default_timeout=30)
   for k,v in self.s.items():tracking.session_state[k]=v
-  tracking.session_state['profile']={'position':'agent','username':'u1','employee_id':'1'};tracking.session_state['my_shift_range_v2']=(day.date(),day.date());tracking.run();self.assertFalse(tracking.exception);markup=''.join(m.value for m in tracking.markdown);self.assertIn('tracking-status-mini',markup);self.assertIn('Koçluk',markup)
+  tracking.session_state['profile']={'position':'agent','username':'u1','employee_id':'1'};tracking.session_state['my_shift_range_v2']=(day.date(),day.date());tracking.run();self.assertFalse(tracking.exception);markup=''.join(m.value for m in tracking.markdown);self.assertIn('rr-chip',markup);self.assertIn('Koçluk',markup)
 
 class ProtectedCapacityTests(unittest.TestCase):
  def test_canceled_status_capacity_is_not_silently_reused_for_new_coaching(self):
