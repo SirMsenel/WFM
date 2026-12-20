@@ -114,8 +114,8 @@ def build_shift_grid(employees: list[dict], year: int, month: int) -> pd.DataFra
         for record in published:
             code = record.get("shift_code")
             from ortak.planlama import SHIFT_LABELS
-            from modules.vardiya_plani.vardiya_motoru import NON_WORK
-            label=SHIFT_LABELS.get(code,code) if code in NON_WORK else None
+            from modules.vardiya_plani.vardiya_motoru import untimed_status
+            label=SHIFT_LABELS.get(code,code) if untimed_status(record) else None
             values[date.fromisoformat(record["date"])] = label or f"{record.get('start', '')}-{record.get('end', '')}"
 
         row = {

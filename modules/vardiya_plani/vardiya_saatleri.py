@@ -23,7 +23,8 @@ def _cell_style(value):
 def _manual_form(state,result,context):
     from ortak.elle_yerlestirme import prepare_manual
     people={str(e['employee_id']):e for e in result['staff']}
-    languages=st.multiselect('Yerleştirme dili',sorted({e.get('language') or 'tr' for e in people.values()}),default=sorted({e.get('language') or 'tr' for e in people.values()}),key='manual_language_filter')
+    from ortak.personel import LANG_LABELS
+    languages=st.multiselect('Yerleştirme dili',sorted({e.get('language') or 'tr' for e in people.values()}),default=sorted({e.get('language') or 'tr' for e in people.values()}),format_func=lambda k:LANG_LABELS.get(k,k),key='manual_language_filter')
     people={i:e for i,e in people.items() if (e.get('language') or 'tr') in languages}
     with st.expander('Elle Vardiya veya İzin Ekle',expanded=True):
         mode=st.radio('Kimlere yazılacak?',['Personel seç','Grup seç'],horizontal=True,key='manual_pick_mode')

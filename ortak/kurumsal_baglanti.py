@@ -3,6 +3,7 @@
 import os
 from urllib.parse import urlparse
 import requests
+from ortak.personel_esleme import SOURCE_TYPES, staff_record
 
 ROLE_MAP={'assistant_manager':'assistant_manager','yönetici yardımcısı':'assistant_manager','agent':'agent','müşteri temsilcisi':'agent','mt':'agent','tl':'tl','takım lideri':'tl','manager':'manager','yönetici':'manager','wfm':'wfm','planlama':'wfm','moderator':'moderator','director':'moderator','müdür':'moderator','planning_manager':'planning_manager','planlama yöneticisi':'planning_manager'}
 
@@ -29,7 +30,9 @@ def normalize_person(row):
     result['company']=str(row.get('company') or row.get('sirket') or '')
     result['is_active']=str(row.get('is_active',True)).strip().lower() not in {'0','false','no','pasif'}
     result['is_superuser']=result['position'] in {'moderator','wfm','manager','assistant_manager','planning_manager'}
-    return result
+    for k in (*SOURCE_TYPES,'Çağrı Dili'):
+        if k in row:result[k]=row[k]
+    return staff_record(result)
 
 
 class KurumsalPersonelSaglayici:

@@ -1,6 +1,7 @@
 # Ortak / Personel Deposu — bu ekranın / servisin uygulama kodu.
 """Personel Deposu — kimlik veritabanı adaptörü ve sicil eşleştirmesi."""
 import os,sqlite3
+from ortak.personel_esleme import staff_record
 from pathlib import Path
 from datetime import datetime
 from zoneinfo import ZoneInfo
@@ -14,7 +15,7 @@ def auth_path(state=None):return str((state or {}).get('auth_db_path') or os.env
 def ensure_identity(path):
     with sqlite3.connect(path) as db:
         cols={r[1] for r in db.execute('PRAGMA table_info(employees)')}
-        for name in ('sicil_no','employment_start','employment_end','company','gender'):
+        for name in ('sicil_no','employment_start','employment_end','company','gender','work_type_name'):
             if name not in cols:db.execute('ALTER TABLE employees ADD COLUMN '+name+' TEXT')
         db.execute("UPDATE employees SET sicil_no=CAST(employee_id AS TEXT) WHERE sicil_no IS NULL OR trim(sicil_no)=''")
         db.execute('CREATE UNIQUE INDEX IF NOT EXISTS employees_sicil_unique ON employees(sicil_no)')
@@ -31,7 +32,7 @@ def list_people(state=None,include_inactive=False):
     path=auth_path(state);ensure_identity(path)
     with sqlite3.connect(path) as db:
         db.row_factory=sqlite3.Row
-        rows=[dict(r) for r in db.execute('SELECT e.*,u.username,u.is_active FROM employees e JOIN users u ON e.employee_id=u.employee_id ORDER BY e.employee_id')]
+        rows=[staff_record(r) for r in db.execute('SELECT e.*,u.username,u.is_active FROM employees e JOIN users u ON e.employee_id=u.employee_id ORDER BY e.employee_id')]
     today=datetime.now(ZoneInfo('Europe/Istanbul')).date().isoformat()
     for r in rows:
         if r.get('employment_end') and r['employment_end']<=today:r['is_active']=0

@@ -10,6 +10,7 @@ import math
 
 import numpy as np
 import pandas as pd
+from ortak.personel_esleme import key as normalized_key, staff_record, text
 
 
 NON_WORK = {"TASINMA_IZNI", "OFF", "YILLIK_IZIN", "EVLILIK_IZNI", "MAZERET_IZNI", "RAPOR", "UCRETSIZ_IZIN", "DOGUM_IZNI", "SINAV", "DERS", "BAYRAM"}
@@ -22,8 +23,19 @@ def minutes(value):
     return h * 60 + m
 
 
+def untimed_status(row):
+    code = str(row.get("shift_code", "")).strip()
+    if code in NON_WORK:
+        return True
+    if code in {"WORK", "GECE", "MESAI"}:
+        return False
+    if normalized_key(code) not in {"ci", "ti", "fazlaca", "egitim", "istifa"}:
+        return False
+    return any(text(row.get(k)) in ("", "-", "—") for k in ("start","end"))
+
+
 def bounds(row):
-    if row.get("shift_code") in NON_WORK:
+    if untimed_status(row):
         return None
     day = date.fromisoformat(str(row["date"])[:10])
     start, end = minutes(row["start"]), minutes(row["end"])
@@ -63,12 +75,13 @@ def generate_plan(employees, demand, rules, group_order, start, end, fixed=(),
     for emp in employees:
         if emp.get("position", "agent") != "agent":
             continue
+        emp = staff_record(emp)
         eid = str(emp["employee_id"])
         if eid in staff:
             raise ValueError(f"Tekrarlanan personel kimliği: {eid}")
         if emp.get("work_type") not in groups:
             raise ValueError(f"Personel {eid}: çalışma grubu kurallarda yok.")
-        staff[eid] = dict(emp)
+        staff[eid] = emp
     if not staff:
         raise ValueError("Planlanabilecek agent bulunamadı.")
     df = demand.copy()
@@ -97,7 +110,7 @@ def generate_plan(employees, demand, rules, group_order, start, end, fixed=(),
     # started on the previous date and continues past midnight.
     adjacent_history = [r for r in history if not str(start) <= str(r.get("date", ""))[:10] <= str(end)]
     for raw in fixed + adjacent_history:
-        if raw.get("shift_code") in NON_WORK:
+        if untimed_status(raw):
             try:
                 day = date.fromisoformat(str(raw["date"])[:10])
                 base = datetime.combine(day, time())

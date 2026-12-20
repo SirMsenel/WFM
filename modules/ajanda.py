@@ -64,7 +64,7 @@ def _team(s,profile):
         own=[x for x in people if str(x.get('team_lead','')).casefold()==str(profile.get('full_name','')).casefold()]
         if own:people=own
     if profile.get('position') in {'manager','assistant_manager'}:
-        own=[x for x in people if str(x.get('manager','')).casefold()==str(profile.get('full_name','')).casefold()]
+        own=[x for x in people if str(x.get('access_manager',x.get('manager',''))).casefold()==str(profile.get('full_name','')).casefold()]
         if own:people=own
     return people
 

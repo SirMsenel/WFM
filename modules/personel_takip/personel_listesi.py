@@ -1,7 +1,7 @@
 # Personel Takip / Personel Listesi — bu ekranın / servisin uygulama kodu.
 import pandas as pd
 import streamlit as st
-from ortak.personel import get_people,WORK_LABELS,LANG_LABELS
+from ortak.personel import get_people,WORK_LABELS,LANG_LABELS,work_label
 
 
 def render():
@@ -16,7 +16,7 @@ def render():
     people=list_people(st.session_state,True) if include_inactive else get_people(st.session_state)
     if profile.get('position')=='tl':
         people=[p for p in people if p.get('team_lead')==profile.get('full_name') or str(p.get('employee_id'))==str(profile.get('employee_id'))]
-    df=pd.DataFrame(people)
+    df=pd.DataFrame([dict(r,work_type=work_label(r)) for r in people])
     if df.empty:
         st.info('Gösterilecek personel yok.');return
     a,b,c,d=st.columns([2,1,1,1])

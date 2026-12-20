@@ -1,10 +1,8 @@
 # Ortak / Personel — bu ekranın / servisin uygulama kodu.
 import os
 import time
-import pandas as pd
-
-WORK_LABELS={'fulltime':'Full Time','akademi':'Akademi','dis_kaynak':'Dış kaynak'}
-LANG_LABELS={'tr':'Türkçe','en':'İngilizce','ar':'Arapça'}
+from collections import Counter, defaultdict
+from ortak.personel_esleme import LANG_LABELS, WORK_LABELS, staff_record, work_label, text
 
 
 def get_people(state,refresh=False):
@@ -34,11 +32,20 @@ def planner_people(state):
 
 
 def personnel_summary(people):
-    df=pd.DataFrame(people)
-    if df.empty:
-        return {'total':0,'location':{},'language':{},'work_type':{}}
-    return {'total':len(df),**{field:df[field].fillna('Belirtilmemiş').value_counts().to_dict()
-                               for field in ('location','language','work_type')}}
+    from ortak.il_merkezleri import city_name
+    locations, languages, types = Counter(), Counter(), Counter()
+    breakdown = defaultdict(Counter)
+    for raw in people:
+        person = staff_record(raw)
+        city = city_name(person.get('location'))
+        lang = text(person.get('language')) or 'Belirtilmemiş'
+        locations[city] += 1
+        languages[lang] += 1
+        types[work_label(person)] += 1
+        breakdown[city][lang] += 1
+    return {'total': sum(locations.values()), 'location': dict(locations),
+            'language': dict(languages), 'work_type': dict(types),
+            'city_languages': {c: dict(v) for c,v in breakdown.items()}}
 
 
 def visible_people(profile,people):

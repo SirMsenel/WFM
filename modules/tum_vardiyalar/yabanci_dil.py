@@ -9,10 +9,7 @@ from modules.tum_vardiyalar.ortak import (
 from modules.tum_vardiyalar.takvim import render_shift_grid
 
 
-LANG_LABELS = {
-    "ar": "Arapça",
-    "en": "İngilizce",
-}
+from ortak.personel import LANG_LABELS
 
 
 def render():

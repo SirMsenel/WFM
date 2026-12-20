@@ -1,6 +1,7 @@
 # Ortak / Donem Kilitleri — bu ekranın / servisin uygulama kodu.
 import hashlib,json
 import pandas as pd
+from ortak.personel_esleme import language_in_scope
 from ortak.talep_servisi import is_terminal,refresh
 from ortak.personel import LANG_LABELS
 
@@ -11,7 +12,7 @@ def planning_problem(state,context=None,employees=None):
     start,end=str(pd.Timestamp(ctx['start']).date()),str(pd.Timestamp(ctx['end']).date())
     people=employees if employees is not None else state.get('employees_cache',[])
     included=state.get('planning_languages',{'tr':True,'en':True,'ar':True})
-    people=[e for e in people if included.get(e.get('language') or 'tr',True)]
+    people=[e for e in people if language_in_scope(included,e.get('language') or 'tr')]
     languages={e.get('language') or 'tr' for e in people}
     lookup={str(e['employee_id']):e.get('language') or 'tr' for e in state.get('employees_cache',[])}
     existing=[]

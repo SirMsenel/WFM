@@ -1,5 +1,6 @@
 # Sunucu — bu ekranın / servisin uygulama kodu.
 # sunucu.py
+from ortak.personel_esleme import staff_record
 import uuid
 from pathlib import Path
 
@@ -178,12 +179,12 @@ def employees_summary():
 
         # Çalışma biçimi kırılım
         cur.execute("""
-            SELECT e.work_type AS k, COUNT(*) AS c
+            SELECT COALESCE(NULLIF(TRIM(e.work_type_name),''), e.work_type) AS k, COUNT(*) AS c
             FROM employees e
             JOIN users u ON u.employee_id = e.employee_id
             WHERE u.is_active=1
               AND lower(e.position) != 'moderator'
-            GROUP BY e.work_type
+            GROUP BY k
             ORDER BY c DESC
         """)
         by_work_type = [{"key": r["k"], "count": int(r["c"])} for r in cur.fetchall()]
@@ -251,7 +252,7 @@ def employees_query(
 
         cur.execute(
             f"""
-            SELECT employee_id, sicil_no, employment_start, employment_end, full_name, team_lead, manager, location, work_type, position, language,
+            SELECT employee_id, sicil_no, employment_start, employment_end, full_name, team_lead, manager, location, work_type, work_type_name, position, language,
                    (SELECT username FROM users u WHERE u.employee_id = employees.employee_id AND u.is_active=1 LIMIT 1) AS username
             FROM employees
             {where_sql}
@@ -260,7 +261,7 @@ def employees_query(
             """,
             params + [int(limit), int(offset)],
         )
-        rows = [dict(r) for r in cur.fetchall()]
+        rows = [staff_record(r) for r in cur.fetchall()]
 
     return {
         "total": total,
@@ -517,7 +518,7 @@ def _get_user_by_username(username: str) -> Optional[Dict[str, Any]]:
             LIMIT 1
         """, (username,))
         row = cur.fetchone()
-        return dict(row) if row else None
+        return staff_record(row) if row else None
 
 def _get_password_hash(username: str) -> Optional[str]:
     with _conn() as con:

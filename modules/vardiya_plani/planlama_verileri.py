@@ -7,6 +7,7 @@ import json
 import pandas as pd
 
 from ortak.servis_istemcisi import api_get
+from ortak.personel_esleme import language_in_scope, staff_record
 from modules.vardiya_plani.vardiya_motoru import minutes
 from ortak.planlama import LEAVE_LABELS,REQUEST_CODES,school_term
 
@@ -61,7 +62,7 @@ def validate_employees(items):
         raise ValueError("Personel listesi boş.")
     ids, users, result = set(), set(), []
     for raw in items:
-        row = dict(raw)
+        row = staff_record(raw)
         if row.get("position", "agent") != "agent":
             continue
         for field in ("employee_id", "full_name", "work_type"):
@@ -95,7 +96,7 @@ def collect_inputs(state):
     reserved_source=state.get('foreign_language_reserved_ids') or state.get('foreign_language_transferred_ids') or {}
     reserved={str(eid) for ids in reserved_source.values() for eid in ids}
     excluded={str(e['employee_id']) for e in employees
-              if str(e['employee_id']) in reserved or not included.get(e.get('language'),True)}
+              if str(e['employee_id']) in reserved or not language_in_scope(included,e.get('language') or 'tr')}
     excluded.update(e.get('username') for e in employees if str(e['employee_id']) in excluded)
     employees=[e for e in employees if str(e['employee_id']) not in excluded]
     lookup = {str(e["employee_id"]): str(e["employee_id"]) for e in employees}
