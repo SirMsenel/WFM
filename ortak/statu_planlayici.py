@@ -45,6 +45,21 @@ def net_capacity(gross,loss,rate):
 
 
 def plan(state,rows,coverage,people,used=None):
+    active = [r for r in rows if r.get('call_capacity',True) and not r.get('support')]
+    off_line = [r for r in rows if not r.get('call_capacity',True) and not r.get('support')]
+    items, out, issues = _allocate(state,active,coverage,people,used)
+    if off_line:
+        # Aynı haklar, bağımsız dağıtım. Hat rezervi ve koçluk havuzu yalnız çağrı ekibine aittir.
+        cfg = dict(state.get('status_rules') or {},automatic=False,coaching_by_leader=False,shrinkage_included=False)
+        separate = dict(state,status_rules=cfg,_foreign_line_floor=False,_status_fixed_baseline=[])
+        free = coverage.drop(columns=['Net Agent'],errors='ignore').assign(Atanan=len(off_line),İhtiyaç=0)
+        extra, _, warnings = _allocate(separate,off_line,free,people,{})
+        items.extend(dict(item,call_capacity=False) for item in extra)
+        issues.extend(warnings)
+    return items,out,issues
+
+
+def _allocate(state,rows,coverage,people,used):
     cfg=state.get('status_rules') or {};lookup={str(p['employee_id']):p for p in people};scheduled=[];issues=[]
     if not cfg.get('enabled'):return scheduled,coverage,issues
     cfg={**cfg,'automatic':True}
@@ -63,6 +78,7 @@ def plan(state,rows,coverage,people,used=None):
     if foreign_floor:net_need=(need>0).astype(float)
     coached=dict(coaching_used(state) if used is None else used);by_person={};hour_use={}
     for item in state.get('_status_fixed_baseline',[]):
+        if not item.get('call_capacity',True):continue
         a,b=pd.Timestamp(item['start']),pd.Timestamp(item['end']);overlap=np.maximum(0,(np.minimum(np.datetime64(b),stamps+np.timedelta64(30,'m'))-np.maximum(np.datetime64(a),stamps))/np.timedelta64(30,'m'));loss[:]+=overlap;by_person.setdefault(str(item['employee_id']),[]).append(item)
     # One seat counter per minute, including slots crossing midnight.
     if not len(stamps):
@@ -148,7 +164,13 @@ def plan(state,rows,coverage,people,used=None):
             else:
                 preference=np.zeros(len(starts))
             concentration=np.square(loss[indices]+overlap).sum(axis=1)
-            rank=np.lexsort((ids,center[ids],-spread[ids],concentration[ids],preference[ids],cost[ids]))
+            friday_priority = np.zeros(len(ids))
+            if kind in ('Yemek','Mola') and a.weekday()==4 and cfg.get('friday',{}).get('priority_enabled'):
+                noon = minute(a.normalize())+750
+                inside = np.maximum(0, np.minimum(ends[ids],noon+90)-np.maximum(starts[ids],noon))
+                male = str(lookup.get(eid,{}).get('gender','')).casefold() in {'erkek','e','m','male'}
+                friday_priority = -inside if male else inside
+            rank=np.lexsort((ids,center[ids],-spread[ids],concentration[ids],preference[ids],friday_priority,cost[ids]))
             chosen=ids[rank[0]]
             t=times[chosen]
             finish=t+pd.Timedelta(minutes=duration)
@@ -166,7 +188,12 @@ def plan(state,rows,coverage,people,used=None):
             for bucket in pd.date_range(t.floor('h'),(finish-pd.Timedelta(seconds=1)).floor('h'),freq='h'):hour_use[(eid,bucket)]=hour_use.get((eid,bucket),0)+(min(finish,bucket+pd.Timedelta(hours=1))-max(t,bucket)).total_seconds()/60
         return True
     working=[]
-    for row in sorted(rows,key=lambda x:(x['date'],str(x['employee_id']))):
+    def allocation_order(row):
+        eid=str(row['employee_id'])
+        priority=cfg.get('friday',{}).get('priority_enabled') and pd.Timestamp(row['date']).weekday()==4
+        male=str(lookup.get(eid,{}).get('gender','')).casefold() in {'erkek','e','m','male'}
+        return row['date'],not (priority and male),eid
+    for row in sorted(rows,key=allocation_order):
         span=bounds(row)
         if not span:continue
         a,b=map(pd.Timestamp,span);eid=str(row['employee_id']);rule=cfg.get('groups',{}).get(lookup.get(eid,{}).get('work_type'),{});hours=(b-a).total_seconds()/3600;working.append((row,a,b,rule,hours))

@@ -83,7 +83,7 @@ def calendar_grid(result,context):
                 code=record.get('shift_code')
                 label=SHIFT_LABELS.get(code,code)
                 if record.get('start') and record.get('end'):
-                    label=f"{'Gece ' if code=='GECE' else ''}{record['start']}–{record['end']}"
+                    label=('Destek · ' if record.get('support') else '')+f"{'Gece ' if code=='GECE' else ''}{record['start']}–{record['end']}"
             else:
                 label='—'
             from ortak.cagri_tahmin_servisi import DAY_NAMES

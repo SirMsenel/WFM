@@ -6,6 +6,10 @@ def fixed_calendar_rows(state,start,end):
     from ortak.planlama import REQUEST_CODES
     from ortak.sabit_demo import history_rows
     rows={};start=pd.Timestamp(start).date();end=pd.Timestamp(end).date()
+    from ortak.vardiya_kosullari import annual_off
+    left,right = start,end
+    start -= pd.Timedelta(days=start.weekday())
+    end += pd.Timedelta(days=6-end.weekday())
     def add(record,code,source):
         a=record.get('date') or record.get('start_date');b=record.get('date') or record.get('end_date') or a
         if not a:return
@@ -13,6 +17,9 @@ def fixed_calendar_rows(state,start,end):
             eid=record.get('employee_id')
             if eid is None:continue
             row={'employee_id':str(eid),'date':str(d.date()),'shift_code':code,'start':record.get('start') or record.get('overtime_start'),'end':record.get('end') or record.get('overtime_end'),'source':source,'request_id':record.get('id')}
+            if record.get('annual_off'):row['annual_off']=True
+            if record.get('extra_night'):row['extra_night']=True
+            if code=='GECE' and (source!='published' or record.get('night_exit')):row['night_exit']=True
             rows[(str(eid),row['date'])]=row
     # Published records are supplemented by newly approved requests and fixed records.
     for r in history_rows(state,start,end):add(r,r.get("shift_code"),"published")
@@ -23,7 +30,8 @@ def fixed_calendar_rows(state,start,end):
     for r in state.get('fixed_shift_records',[]):add(r,r.get('shift_code'),'fixed_external')
     for r in state.get('published_shift_plan',[]):
         if r.get('change_id'):add(r,r.get('shift_code'),'audited_change')
-    return list(rows.values())
+    return [r for r in annual_off(list(rows.values()), state.get('employees_cache',[]))
+            if str(left)<=r['date']<=str(right)]
 
 
 def night_capacity_check(state,employee_id,start,end,exclude_request=None):
@@ -36,7 +44,7 @@ def night_capacity_check(state,employee_id,start,end,exclude_request=None):
     lang=person.get('language') or 'tr';target=int(night.get(night.get('mode','normal'),{}).get(lang,0))
     if target<=0:raise ValueError('Bu dil için gece kontenjanı tanımlı değil.')
     used=fixed_calendar_rows(state,start,end)
-    occupied={(r['employee_id'],r['date']) for r in used if r['shift_code']=='GECE' and people.get(r['employee_id'],{}).get('language','tr')==lang}
+    occupied={(r['employee_id'],r['date']) for r in used if r['shift_code']=='GECE' and not r.get('extra_night') and people.get(r['employee_id'],{}).get('language','tr')==lang}
     for req in state.get('trk_requests',[]):
         if req.get('id')==exclude_request or req.get('type')!='Gece Vardiyası Talebi' or req.get('status') in {'Reddedildi','İptal Edildi','Güncellendi'}:continue
         eid=str(req.get('employee_id'))

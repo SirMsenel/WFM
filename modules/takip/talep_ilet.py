@@ -4,7 +4,8 @@ from datetime import datetime
 from zoneinfo import ZoneInfo
 import pandas as pd
 import streamlit as st
-from ortak.talep_servisi import create_request,TYPE_LABELS
+from ortak.talep_servisi import create_request,create_team_requests,TYPE_LABELS
+from ortak.vardiya_kosullari import TIME_REQUEST,PERIODS,OPS
 from ortak.talep_gorunumu import render_detail
 from ortak.personel import get_people
 
@@ -14,8 +15,9 @@ def render():
     st.subheader('Yeni Personel Talebi')
     if role not in {'agent','tl'}:st.info('Müşteri Temsilcisi talepleri kendi hesabından iletir; rapor girişini yalnızca Takım Lideri yapar.');return
     # Genel talepler planlamaya kuralla aktarılamadığından vardiya ve OFF istekleri ayrı kategoridir.
-    types=['Rapor Bildirimi'] if role=='tl' else ['Vardiya Talebi','OFF Talebi','Yıllık İzin Talebi','Evlilik İzni Talebi','Mazeret İzni Talebi','Ücretsiz İzin Talebi','Doğum İzni Talebi','Gece Vardiyası Talebi','Genel Talep']
-    if str(profile.get('work_type') or '').lower()=='akademi':types=[t for t in types if t!='Ücretsiz İzin Talebi']  # Akademi ücretsiz izin talep edemez.
+    types=['Vardiya Talebi',TIME_REQUEST,'OFF Talebi','Yıllık İzin Talebi','Evlilik İzni Talebi','Mazeret İzni Talebi','Ücretsiz İzin Talebi','Doğum İzni Talebi','Gece Vardiyası Talebi','Genel Talep']
+    if role=='tl':types.insert(0,'Rapor Bildirimi')
+    if role=='agent' and str(profile.get('work_type') or '').lower()=='akademi':types=[t for t in types if t!='Ücretsiz İzin Talebi']  # Akademi ücretsiz izin talep edemez.
     typ=st.selectbox('Ne için talep oluşturuyorsun?',types,format_func=TYPE_LABELS.get,key='new_request_type')
     if typ in {'Vardiya Değişim Talebi','Erken Çıkış Talebi','Geç Giriş Talebi'}:
         from ortak.degisim_ekrani import render_change_form
@@ -30,12 +32,40 @@ def render():
     people=[p for p in get_people(state) if p.get('position')=='agent']
     if role=='tl':
         choices={str(p['employee_id']):p for p in people if p.get('team_lead')==profile.get('full_name')}
-        if not choices:st.info('Rapor girilecek ekip personeli yok.');return
-        payload['report_employee_id']=st.selectbox('Rapor girilecek Müşteri Temsilcisi',list(choices),format_func=lambda i:f"{choices[i]['full_name']} · {choices[i].get('sicil_no',i)} · {choices[i].get('username','')}",key='report_target')
+        if not choices:st.info('Ekibinde aktif temsilci yok.');return
+        locations=st.multiselect('Lokasyon',sorted({p['location'] for p in choices.values() if p.get('location')}),key='request_locations')
+        options=[k for k,p in choices.items() if not locations or p.get('location') in locations]
+        if st.checkbox('Filtredeki tüm personeller',key='request_team_all'):
+            targets=options
+        else:
+            targets=st.multiselect('Talep oluşturulacak personeller', options,
+                format_func=lambda k:f"{choices[k]['full_name']} · {choices[k].get('sicil_no') or k}",key='request_targets')
+        st.caption(f'{len(targets)} kişi için ayrı kayıt oluşturulacak.')
+        valid=valid and bool(targets)
+    if typ==TIME_REQUEST:
+        from datetime import time
+        mode=st.radio('Saat koşulu',['Vardiya yazılmasın','Gün dilimi','Saat karşılaştırması'],horizontal=True)
+        cond={}
+        if mode=='Gün dilimi':
+            cond['period']=st.selectbox('Vardiya başlangıcı',list(PERIODS),format_func=lambda p:f"{p} · {'–'.join(PERIODS[p])}")
+        elif mode=='Vardiya yazılmasın':
+            a,b=st.columns(2)
+            begin=a.time_input('Hariç aralık başlangıcı',time(9),step=900)
+            end_time=b.time_input('Hariç aralık bitişi',time(12),step=900)
+            cond['avoid']=[begin.strftime('%H:%M'),end_time.strftime('%H:%M')]
+            valid=valid and begin!=end_time
+        else:
+            for field,title,hour in [('start','Başlangıç',9),('end','Bitiş',17)]:
+                a,b=st.columns(2)
+                op=a.selectbox(title+' koşulu',['Serbest',*OPS])
+                value=b.time_input(title+' saati',time(hour),step=900,disabled=op=='Serbest')
+                if op!='Serbest':cond[field]=[op,value.strftime('%H:%M')]
+            valid=valid and bool(cond)
+        payload['time_condition']=cond
     if typ=='Gece Vardiyası Talebi':
         # Gece vardiyası saatleri Vardiya Kuralları'nda sabittir; personel seçmez.
         general=state.get('shift_rules',{}).get('general',{})
-        st.caption(f"Gece vardiyası saatleri sabittir: {general.get('night_window_start','00:00')} – {general.get('night_window_end','08:00')}")
+        st.caption(f"Tarih, gece çıkış sabahıdır. Vardiya saatleri sabittir: {general.get('night_window_start','00:00')} – {general.get('night_window_end','08:00')}")
     if typ=='Vardiya Talebi':
         from datetime import time
         from ortak.talep_servisi import shift_request_problem
@@ -43,7 +73,8 @@ def render():
         a,b=st.columns(2)
         begin=a.time_input('Vardiya başlangıcı',time(9),step=1800,key='request_shift_start');finish=b.time_input('Vardiya bitişi',time(17),step=1800,key='request_shift_end')
         payload['overtime_start']=begin.strftime('%H:%M') if begin else None;payload['overtime_end']=finish.strftime('%H:%M') if finish else None
-        problem=shift_request_problem(state,profile.get('work_type'),payload['overtime_start'],payload['overtime_end'])
+        groups={choices[k].get('work_type') for k in targets} if role=='tl' else {profile.get('work_type')}
+        problem=next((msg for g in groups if (msg:=shift_request_problem(state,g,payload['overtime_start'],payload['overtime_end']))),None)
         if problem:st.warning(problem);valid=False
         else:
             # Sabit süreli gruplarda farklı uzunluk engellenmez, ancak planlamada onay gerektirir.
@@ -75,15 +106,17 @@ def render():
             except ValueError as exc:valid=False;st.warning(str(exc))
         st.caption('Nihai onayda güncel vardiya, ders/sınav ve dinlenme kuralları yeniden kontrol edilir.')
         st.caption('Örnek: bugün sen OFF / Mehmet çalışıyor, yarın Mehmet OFF / sen çalışıyorsan iki günü aynı talepte seç. Tek günle OFF veya saat dengesini bozarsan talep gönderilmez.')
-    if typ=='Gece Vardiyası Talebi' and valid:
+    if typ=='Gece Vardiyası Talebi' and role=='agent' and valid:
         from ortak.kesin_kayit_deposu import night_capacity_check
         try:night_capacity_check(state,profile['employee_id'],start,end)
         except ValueError as exc:st.warning(str(exc));valid=False
     payload['note']=st.text_area('Açıklama / gerekçe',key='new_request_reason',placeholder='Değişiklik ne hakkında? Gerekçeni yaz.')
     if typ=='Vardiya Değişim Talebi':valid=valid and bool(payload['note'].strip())
-    if st.button('Talebi Takım Liderime Gönder' if role=='agent' else 'Raporu Planlamaya İlet',disabled=not valid,key='request_send'):
+    if st.button('Talebi Takım Liderime Gönder' if role=='agent' else 'Planlamaya İlet',disabled=not valid,key='request_send'):
         try:
-            req=create_request(state,payload);state['last_created_request_id']=req['id'];st.success('Talebin kaydedildi: '+req['id'])
+            results=create_team_requests(state,payload,targets) if role=='tl' else [create_request(state,payload)]
+            state['last_created_request_id']=results[-1]['id']
+            st.success(f'{len(results)} talep kaydedildi.')
         except (ValueError,TypeError,KeyError) as exc:st.error(str(exc))
     last=state.get('last_created_request_id');receipt=next((r for r in state.get('trk_requests',[]) if r['id']==last),None)
     if receipt:

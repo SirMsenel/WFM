@@ -8,13 +8,19 @@ from modules.vardiya_plani.vardiya_motoru import generate_plan
 
 def prepare_manual(state,employee_ids,start,end,kind,begin=None,finish=None,note=''):
     from ortak.donem_kilitleri import assert_can_plan
-    assert_can_plan(state)
+    employee_ids = list(map(str,employee_ids))
+    selected = set(employee_ids)
+    langs = {p.get('language') or 'tr' for p in state.get('employees_cache',[]) if str(p['employee_id']) in selected}
+    scope = {lang:lang in langs for lang in {'tr','en','ar','training','outbound','other'}|langs}
+    manual = dict(state,planning_languages=scope,foreign_language_reserved_ids={},foreign_language_transferred_ids={})
+    assert_can_plan(manual)
     if pd.Timestamp(start)>pd.Timestamp(end) or pd.Timestamp(start)<pd.Timestamp(state['plan_ctx']['start']) or pd.Timestamp(end)>pd.Timestamp(state['plan_ctx']['end']):
         raise ValueError('Elle giriş seçili plan dönemi içinde olmalı.')
-    staff,fixed,history,unavailable,source_issues=collect_inputs(state)
+    staff,fixed,history,unavailable,source_issues=collect_inputs(manual)
     people={str(e['employee_id']):e for e in staff}
     rows={}
-    for r in [*state.get('published_shift_plan',[]),*state.get('draft_shift_plan',[]),*fixed]:
+    foreign_rows = [r for plan in (state.get('foreign_language_plans') or {}).values() for r in plan.get('plan',[])]
+    for r in [*foreign_rows,*state.get('published_shift_plan',[]),*state.get('draft_shift_plan',[]),*fixed]:
         if str(r['employee_id']) not in people:continue
         if r.get('source')=='auto' and r.get('shift_code')=='OFF':continue
         rows[(str(r['employee_id']),str(r['date']))]=deepcopy(r)
@@ -36,12 +42,12 @@ def prepare_manual(state,employee_ids,start,end,kind,begin=None,finish=None,note
                 else:
                     minute=int(a[:2])*60+int(a[3:])+int(60*float(rule.get('shift_total_hours',rule.get('shift_total_hours_max',7))))
                     b=f'{minute//60%24:02d}:{minute%60:02d}'
-            candidates.append({'employee_id':eid,'date':key[1],'shift_code':kind,'start':a,'end':b,'source':'manual_candidate','note':note})
+            candidates.append({'employee_id':eid,'date':key[1],'shift_code':kind,'start':a,'end':b,'source':'manual_candidate','note':note,**({'night_exit':True} if kind=='GECE' else {})})
     if not candidates:return [],warnings
     result=generate_plan(staff,__import__('ortak.plan_ihtiyaci',fromlist=['demand']).demand(state),state['shift_rules'],list(state['shift_rules']['work_type']),
                          state['plan_ctx']['start'],state['plan_ctx']['end'],fixed=list(rows.values())+candidates,
                          history=history,unavailable=unavailable,auto_fill=False,hour_targets=state.get('group_hour_targets',[]),
-                         languages=state.get('planning_languages'),exclude_early_hours=state.get('planning_exclude_early_hours',False),reject_invalid_sources=('manual_candidate',))
+                         languages=scope,exclude_early_hours=state.get('planning_exclude_early_hours',False),reject_invalid_sources=('manual_candidate',))
     for issue in result['issues']:
         if issue.get('source')=='manual_candidate':
             eid=issue['employee_id'];warnings.append({'Personel':people[eid]['full_name'],'employee_id':eid,'Sicil no':people[eid].get('sicil_no',eid),'Kullanıcı adı':people[eid].get('username',''),'Tarih':issue['date'],'Vardiya':f"{issue.get('start') or '—'}–{issue.get('end') or '—'}",'Neden yazılmadı?':issue['Sorun'],'Tür':'Uyarı' if issue.get('severity')=='warning' else 'Engel'})

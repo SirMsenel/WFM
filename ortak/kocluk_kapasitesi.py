@@ -20,6 +20,7 @@ def reserve_pool(state,rows,coverage,people,scheduled,net_need,by_person,used,al
             a,b=pd.Timestamp(item['start']),pd.Timestamp(item['end']);mask|=(ticks<b)&(ticks+pd.Timedelta(minutes=5)>a)
         blocked[eid]=mask
     for row in state.get('_coaching_roster',rows):
+        if row.get('support') or not row.get('call_capacity',True):continue
         span=bounds(row)
         if not span:continue
         eid=str(row['employee_id']);a,b=map(pd.Timestamp,span);mask=(ticks>=a)&(ticks+pd.Timedelta(minutes=5)<=b)

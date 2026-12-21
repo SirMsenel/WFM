@@ -6,7 +6,7 @@ from ortak.statu_planlayici import allowance,MolaKuralHatasi
 
 def entitlements(state,row,person):
     span=bounds(row)
-    if not span:return {'Yemek':0,'Mola':0}
+    if not span or row.get('support'):return {'Yemek':0,'Mola':0}
     a,b=map(pd.Timestamp,span);hours=(b-a).total_seconds()/3600;cfg=state.get('status_rules',{});rule=cfg.get('groups',{}).get(person.get('work_type'),{})
     meal=0
     if not rule.get('meal_disabled') and hours>=float(rule.get('min_shift_hours',4)):

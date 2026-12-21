@@ -7,10 +7,11 @@ from zoneinfo import ZoneInfo
 
 import pandas as pd
 
+from ortak.vardiya_kosullari import TIME_REQUEST, condition_label
 from ortak.calisma_alani_deposu import get_requests, put_request, save_keys
 
 TERMINAL = {"Uygulandı", "Reddedildi", "İptal Edildi", "Güncellendi"}
-TYPE_LABELS = {"Gece Vardiyası Talebi":"Gece vardiyası", "Mesai Talebi":"Ek mesai", "Yıllık İzin Talebi":"Yıllık izin",
+TYPE_LABELS = {TIME_REQUEST:"Saat koşulu", "Gece Vardiyası Talebi":"Gece vardiyası", "Mesai Talebi":"Ek mesai", "Yıllık İzin Talebi":"Yıllık izin",
                "Genel Talep":"Genel talep", "Vardiya Değişim Talebi":"Vardiya değişimi", "Ders Programı":"Ders programı",
                "Sınav Takvimi":"Sınav bildirimi", "Bayram Talebi":"Bayram izni",
                "Yurt Giriş Saati":"Yurt giriş saati", "Vardiya Talebi":"Vardiya talebi", "OFF Talebi":"OFF talebi"}
@@ -18,7 +19,7 @@ TYPE_LABELS = {"Gece Vardiyası Talebi":"Gece vardiyası", "Mesai Talebi":"Ek me
 
 # Takip > Talep İlet ve Tüm Vardiyalar > Ek Mesai'den personelin açtığı talepler geriye dönük olamaz.
 # Rapor (TL girişi) ve ders/sınav/bayram bildirimleri bu kurala tabi değildir.
-NO_BACKDATED_TYPES = {"Yıllık İzin Talebi", "Evlilik İzni Talebi", "Mazeret İzni Talebi", "Ücretsiz İzin Talebi",
+NO_BACKDATED_TYPES = {TIME_REQUEST, "Yıllık İzin Talebi", "Evlilik İzni Talebi", "Mazeret İzni Talebi", "Ücretsiz İzin Talebi",
                       "Doğum İzni Talebi", "Gece Vardiyası Talebi", "Genel Talep", "Mesai Talebi",
                       "Vardiya Talebi", "OFF Talebi"}
 
@@ -105,18 +106,71 @@ def _store(state, request, expected=None):
     return request
 
 
+TEAM_TYPES = {'Rapor Bildirimi','Vardiya Talebi','OFF Talebi','Gece Vardiyası Talebi',
+              'Yıllık İzin Talebi','Evlilik İzni Talebi','Mazeret İzni Talebi',
+              'Ücretsiz İzin Talebi','Doğum İzni Talebi','Genel Talep',TIME_REQUEST}
+
+
+def create_team_requests(state, payload, employee_ids):
+    """Aynı takımın seçilmiş üyeleri için tek işlemde ayrı izlenebilir talepler."""
+    from ortak.calisma_alani_deposu import connect, loads, put_request_in_transaction
+    from ortak.personel import get_people
+    leader = state.get('profile') or {}
+    ids = list(dict.fromkeys(map(str,employee_ids)))
+    if leader.get('position')!='tl' or not leader.get('full_name') or payload.get('type') not in TEAM_TYPES:
+        raise ValueError('Bu toplu talep için takım lideri yetkisi gerekli.')
+    from ortak.roller_ve_yetkiler import require
+    require(state,'rapor_gir' if payload['type']=='Rapor Bildirimi' else 'talep_ilet')
+    people = get_people(state) if state.get('workspace_db_path') else state.get('employees_cache',[])
+    team = {str(p['employee_id']):p for p in people if p.get('position')=='agent'
+            and p.get('team_lead')==leader['full_name'] and p.get('is_active',True)}
+    if not ids or not set(ids)<=set(team):
+        raise ValueError('Kendi ekibinizden en az bir aktif temsilci seçin.')
+    def prepare(check):
+        result = []
+        for eid in ids:
+            record = _prepare_request(check,dict(payload,targets=[],report_employee_id=eid),target=team[eid])
+            check['trk_requests'].append(record)
+            result.append(record)
+        return result
+    check = dict(state,employees_cache=people,trk_requests=list(state.get('trk_requests',[])))
+    if state.get('workspace_db_path'):
+        with connect(state['workspace_db_path']) as db:
+            db.execute('BEGIN IMMEDIATE')
+            for field in ('shift_rules','fixed_shift_records','published_shift_plan'):
+                saved = db.execute('SELECT payload FROM work_state WHERE key=?',(field,)).fetchone()
+                if saved: check[field]=loads(saved[0])
+            check['trk_requests'] = [loads(r[0]) for r in db.execute('SELECT payload FROM requests')]
+            result = [put_request_in_transaction(db,r) for r in prepare(check)]
+    else:
+        result = prepare(check)
+    state['trk_requests'] = check['trk_requests']
+    return result
+
+
 def create_request(state, payload, attachment=None):
+    request = _prepare_request(state,payload,attachment)
+    if request['type']=='Gece Vardiyası Talebi' and state.get('workspace_db_path'):
+        from ortak.kesin_kayit_deposu import store_night_request
+        return store_night_request(state,request)
+    return _store(state,request)
+
+
+def _prepare_request(state, payload, attachment=None, target=None):
     profile = state.get("profile") or {}
-    if profile.get("position") != "agent" and not (profile.get("position")=="tl" and payload.get("type")=="Rapor Bildirimi"):
+    if profile.get("position") != "agent" and not (profile.get("position")=="tl" and (target or payload.get("type")=="Rapor Bildirimi")):
         raise ValueError("Personel talepleri agent hesabından oluşturulur.")
     from ortak.roller_ve_yetkiler import require
-    require(state,"rapor_gir" if payload.get("type")=="Rapor Bildirimi" else "talep_ilet")
+    if target is None:require(state,"rapor_gir" if payload.get("type")=="Rapor Bildirimi" else "talep_ilet")
     request = deepcopy(payload)
     typ = request.get("type")
+    subject = target or profile
+    if typ==TIME_REQUEST:
+        request['condition_label']=condition_label(request.get('time_condition'))
     if typ=="Rapor Bildirimi" and profile.get("position")!="tl":raise ValueError("Rapor girişini yalnızca Takım Lideri yapabilir.")
     if typ=='Gece Vardiyası Talebi':
         from ortak.kesin_kayit_deposu import night_capacity_check
-        night_capacity_check(state,profile.get('employee_id'),request.get('start_date'),request.get('end_date') or request.get('start_date'))
+        night_capacity_check(state,subject.get('employee_id'),request.get('start_date'),request.get('end_date') or request.get('start_date'))
     if typ not in TYPE_LABELS:
         raise ValueError("Geçerli bir talep türü seçin.")
     if typ not in {"Ders Programı","Yurt Giriş Saati"}:
@@ -134,10 +188,10 @@ def create_request(state, payload, attachment=None):
         general = (state.get("shift_rules") or {}).get("general", {})
         request.update(overtime_start=general.get("night_window_start", "00:00"),
                        overtime_end=general.get("night_window_end", "08:00"))
-    if typ == "Ücretsiz İzin Talebi" and str(profile.get("work_type") or "").lower() == "akademi":
+    if typ == "Ücretsiz İzin Talebi" and str(subject.get("work_type") or "").lower() == "akademi":
         raise ValueError("Akademi personeli ücretsiz izin talep edemez.")
     if typ == "Vardiya Talebi":
-        problem = shift_request_problem(state, profile.get("work_type"), request.get("overtime_start"), request.get("overtime_end"))
+        problem = shift_request_problem(state, subject.get("work_type"), request.get("overtime_start"), request.get("overtime_end"))
         if problem:
             raise ValueError(problem)
     if typ in {"Mesai Talebi", "Gece Vardiyası Talebi", "Vardiya Talebi"}:
@@ -150,7 +204,7 @@ def create_request(state, payload, attachment=None):
     if typ == "Genel Talep" and not str(request.get("note", "")).strip():
         raise ValueError("Genel talep için açıklama yazın.")
     tls = list(dict.fromkeys([profile.get("team_lead")]+[t.get("team_lead") for t in request.get("targets",[])]))
-    tls = [profile.get('full_name')] if typ=='Rapor Bildirimi' and profile.get('position')=='tl' else [x for x in tls if x]
+    tls = [profile.get('full_name')] if profile.get('position')=='tl' else [x for x in tls if x]
     if not tls:
         raise ValueError("Personelin takım lideri tanımlı değil.")
     request.update(id="REQ-"+uuid4().hex[:12].upper(),created_at=now(),created_by=profile["username"],
@@ -159,10 +213,10 @@ def create_request(state, payload, attachment=None):
                    status="Beklemede",queue="TL_SWAP" if typ=="Vardiya Değişim Talebi" else "TL",
                    assigned_tls=tls,tl_approvals=[],source=payload.get("generated_from") or "personel",
                    attachment=deepcopy(attachment),events=[],version=1)
-    if typ=='Rapor Bildirimi' and profile.get('position')=='tl':
-        target=next((e for e in state.get('employees_cache',[]) if str(e['employee_id'])==str(payload.get('report_employee_id')) and e.get('team_lead')==profile.get('full_name')),None)
+    if profile.get('position')=='tl':
+        target=target or next((e for e in state.get('employees_cache',[]) if str(e['employee_id'])==str(payload.get('report_employee_id')) and e.get('team_lead')==profile.get('full_name')),None)
         if not target:raise ValueError('Rapor için kendi ekibinden bir Müşteri Temsilcisi seçin.')
-        request.update(employee_id=target['employee_id'],created_by=target.get('username',str(target['employee_id'])),created_by_name=target['full_name'],submitted_by=profile['username'],submitted_by_role='tl',status='Planlamaya İletildi',queue='WFM')
+        request.update(location=target.get('location'),work_type=target.get('work_type'),team_lead=target.get('team_lead'),employee_id=target['employee_id'],created_by=target.get('username',str(target['employee_id'])),created_by_name=target['full_name'],submitted_by=profile['username'],submitted_by_role='tl',status='Planlamaya İletildi',queue='WFM')
     if typ=='Vardiya Değişim Talebi':
         from ortak.talep_yerlestirme import resolve_swap
         request['proposed_assignments']=resolve_swap(state,request)
@@ -183,10 +237,10 @@ def create_request(state, payload, attachment=None):
             validate_changes(state,proposed,{'Vardiya Değişim Talebi':'Vardiya değişimi','Erken Çıkış Talebi':'Erken çıkış','Geç Giriş Talebi':'Geç giriş','Rapor Bildirimi':'Rapor'}[typ],request.get('note',''),submitting=True)
     request["events"].append({"at":now(),"actor":profile["username"],"actor_name":profile.get("full_name",profile["username"]),
                               "action":"Talep oluşturuldu","from":"—","to":"Takım lideri değerlendirmesi","note":request.get("note","")})
-    if typ=="Gece Vardiyası Talebi" and state.get("workspace_db_path"):
-        from ortak.kesin_kayit_deposu import store_night_request
-        return store_night_request(state,request)
-    return _store(state,request)
+    if profile.get('position')=='tl':
+        request['events'][-1]['to']='Planlama'
+        if profile.get('_actor_username'):request['events'][-1]['real_actor']=profile['_actor_username']
+    return request
 
 
 def act(state, request, action, note=""):
@@ -201,7 +255,7 @@ def act(state, request, action, note=""):
     role = profile.get("position")
     queue = request.get("queue")
     from ortak.planlama import REQUEST_CODES
-    if action=="apply" and request.get("type") in REQUEST_CODES and (state.get("shift_rules") or {}).get("publication_approvals",{}).get("enabled"):
+    if action=="apply" and (request.get("type") in REQUEST_CODES or request.get("type")==TIME_REQUEST) and (state.get("shift_rules") or {}).get("publication_approvals",{}).get("enabled"):
         from ortak.talep_simulasyonu import decide
         return decide(state,request,"simulate",note)
     if action=="apply" and request.get("type") in {"Vardiya Değişim Talebi","Erken Çıkış Talebi","Geç Giriş Talebi","Rapor Bildirimi"} and role!="wfm":raise ValueError("Vardiya değişimleri için son onayı yalnızca Planlama verir.")

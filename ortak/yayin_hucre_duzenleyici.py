@@ -5,6 +5,7 @@ from ortak.planlama import SHIFT_LABELS
 
 def parse_cell(value,old):
     text=str(value or '').strip()
+    if old.get('support'):text=text.removeprefix('Destek · ')
     labels={str(v).casefold():k for k,v in SHIFT_LABELS.items()}
     code=labels.get(text.casefold(),text.upper())
     if code in SHIFT_LABELS and code not in {'MESAI','GECE'}:
@@ -13,7 +14,7 @@ def parse_cell(value,old):
     if not m:raise ValueError('Hücreye 08:00–17:00, Gece 00:00–08:00 veya geçerli izin/OFF adı girin.')
     for clock in m.group(2,3):time.fromisoformat(clock)
     if m.group(2)==m.group(3):raise ValueError('Başlangıç ve bitiş aynı olamaz.')
-    return {**old,'shift_code':'GECE' if m.group(1) else 'MESAI','start':m.group(2),'end':m.group(3)}
+    return {**old,**({'night_exit':True} if m.group(1) else {}),'shift_code':'GECE' if m.group(1) else 'MESAI','start':m.group(2),'end':m.group(3)}
 
 
 def changes_from_grid(original,edited,people,batch):

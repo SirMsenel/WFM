@@ -111,6 +111,9 @@ def collect_inputs(state):
     history_start=min([start-timedelta(days=7)]+[pd.Timestamp(t['start']).date() for t in state.get('group_hour_targets',[])])
     history_end=max([end+timedelta(days=7)]+[pd.Timestamp(t['end']).date() for t in state.get('group_hour_targets',[])])
 
+    from ortak.vardiya_kosullari import TIME_REQUEST, annual_off, condition_label
+    by_id = {str(p['employee_id']):p for p in employees}
+
     def problem(raw, reason):
         issues.append({"employee_id": str(raw.get("employee_id", raw.get("created_by", raw.get("employee", "")))),
                        "date": str(raw.get("date", raw.get("start_date", ""))), "Sorun": reason})
@@ -130,11 +133,26 @@ def collect_inputs(state):
             return
         for d in pd.date_range(max(sd.date(), history_start), min(ed.date(), history_end)):
             fixed.append({"employee_id": lookup[who], "date": d.date().isoformat(),
-                          "shift_code": code, "source": source, "note": raw.get("note", ""),"attendance_adjusted":bool(raw.get("attendance_adjusted",False)),
+                          "shift_code": code, "source": source,
+                          **({'night_exit':True} if code=='GECE' and (source!='published_fixed' or raw.get('night_exit')) else {}),
+                          **({'extra_night':True} if raw.get('extra_night') else {}), "note": raw.get("note", ""),"attendance_adjusted":bool(raw.get("attendance_adjusted",False)),
                           "start": raw.get("start") or raw.get("start_time") or raw.get("overtime_start"),
                           "end": raw.get("end") or raw.get("end_time") or raw.get("overtime_end")})
 
     # First priority: externally entered night shifts and annual leave.
+    rules = state.get('shift_rules',{})
+    night = rules.get('night',{})
+    if night.get('enabled') and night.get('extra_outsource'):
+        for day,eid in night.get('extra_outsource',{}).items():
+            if str(eid) not in by_id or not str(start)<=day<=str(end):
+                continue
+            if by_id[str(eid)]['work_type']!='dis_kaynak':
+                problem({'employee_id':eid,'date':day},'Ek gece görevi yalnız dış kaynak için seçilebilir.')
+                continue
+            hours = rules.get('general',{})
+            expand(dict(employee_id=eid,date=day,start=hours.get('night_window_start','00:00'),
+                        end=hours.get('night_window_end','08:00'),extra_night=True,note='Ek dış kaynak gece'),
+                   'GECE','fixed_external')
     for row in state.get("fixed_shift_records", []):
         expand(row, row.get("shift_code"), "fixed_external")
     suppressed={tuple(map(str,k)) for k in state.get('plan_removed_assignments',[])}
@@ -168,6 +186,20 @@ def collect_inputs(state):
         if req.get("status") not in {"Uygulandı", "Onaylandı","Simülasyonda","Kısmen planlandı"} or req.get("queue") in {"TL", "TL_SWAP", "WFM"}:
             continue
         typ = req.get("type")
+        if typ == TIME_REQUEST:
+            who = str(req.get('employee_id') or req.get('created_by'))
+            if who in lookup:
+                try:
+                    label = condition_label(req.get('time_condition'))
+                    first = pd.Timestamp(req['start_date']).date()
+                    last = pd.Timestamp(req.get('end_date') or first).date()
+                    if first <= end+timedelta(days=1) and last >= start-timedelta(days=1):
+                        by_id[lookup[who]].setdefault('time_requests',[]).append({
+                            'start_date':str(first),'end_date':str(last),'condition_label':label,
+                            'time_condition':req['time_condition']})
+                except (KeyError,ValueError,TypeError) as exc:
+                    problem(req,str(exc))
+            continue
         if typ in {"Ders Programı", "Sınav Takvimi", "Genel Talep", "Yurt Giriş Saati"}:
             continue  # Structured availability below is the source of truth.
         if typ in {'Vardiya Değişim Talebi','Erken Çıkış Talebi','Geç Giriş Talebi'} or (typ=='Rapor Bildirimi' and req.get('resolved_assignments')):
@@ -302,4 +334,4 @@ def collect_inputs(state):
             for r in published_history}
     hist.update({(str(r.get("employee_id")), str(r.get("date"))): dict(r)
                  for r in state.get("draft_shift_plan", [])})
-    return employees, fixed, list(hist.values()), unavailable, issues
+    return employees, annual_off(fixed, employees), list(hist.values()), unavailable, issues

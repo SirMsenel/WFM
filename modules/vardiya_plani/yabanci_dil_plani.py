@@ -78,14 +78,20 @@ def _build(state,lang,demand,edited_rows=None):
     # Ana plana aktarılmış başka dil personeli, bağımsız dil motorunda aday
     # istisnası oluşturamaz. Her dil yalnızca kendi personel havuzundan kurulur.
     check['foreign_language_transferred_ids']={};check['foreign_language_reserved_ids']={}
-    # Bağımsız dil planı ana taslaktaki otomatik/elle vardiyalardan etkilenmez.
-    # İzin, gece, talep ve okul kayıtları kendi kaynaklarından yine korunur.
-    check['draft_shift_plan']=[]
+    # Kişinin elle girilmiş kayıtları korunur. Otomatik taslaklar birbirine taşınmaz.
+    check['draft_shift_plan']=[r for r in state.get('draft_shift_plan',[])
+                               if r.get('source') in {'manual','manual_single','manual_template'}]
     options=state.get('foreign_planning_options',{}).get(lang,{})
     check['planning_exam_hours']=options.get('exam_hours',False)
     from ortak.donem_kilitleri import assert_can_plan
     assert_can_plan(check)
     staff,fixed,history,unavailable,issues=collect_inputs(check)
+    if edited_rows is None:
+        prior = (state.get('foreign_language_plans') or {}).get(lang) or {}
+        locked = {(str(r['employee_id']),str(r['date'])) for r in fixed}
+        ids = {str(p['employee_id']) for p in staff}
+        fixed.extend(r for r in prior.get('plan',[]) if r.get('source')=='foreign_manual' and str(r['employee_id']) in ids
+                     and (str(r['employee_id']),str(r['date'])) not in locked)
     demand=_foreign_demand(demand)
     order=[g for g in state.get('plan_group_priority',[]) if g in state['shift_rules']['work_type']]
     if set(order)!=set(state['shift_rules']['work_type']):order=list(state['shift_rules']['work_type'])

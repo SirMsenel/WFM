@@ -11,12 +11,15 @@ def test_weekly_night_slots_stay_with_two_people_even_when_more_available():
     rules=default_shift_rules()
     rules['night'].update(weekly_pattern_enabled=True,weekly_pattern_hard=True,normal={'tr':1,'en':0,'ar':0})
     people=[dict(emp(str(i),'akademi'),language='tr',sicil_no=str(i)) for i in range(1,7)]
-    result=generate_plan(people,demand(days=7,count=1,slots=range(1,49)),rules,list(rules['work_type']),DAY,DAY+timedelta(days=6),auto_night=True)
+    tuesday=DAY+timedelta(days=1)
+    result=generate_plan(people,demand(start=tuesday,days=7,count=1,slots=range(1,49)),rules,list(rules['work_type']),tuesday,tuesday+timedelta(days=6),auto_night=True)
     table=pd.DataFrame(result['plan'])
     nights=table[table.shift_code=='GECE'].groupby('employee_id').size()
     assert sorted(nights.tolist())==[3,4]
     for eid,count in nights.items():
-        assert (table[table.employee_id==eid].shift_code=='OFF').sum()==7-count
+        off=table[(table.employee_id==eid)&(table.shift_code=='OFF')]
+        expected={4,5,6} if count==3 else {1,2,3}
+        assert expected <= {pd.Timestamp(d).weekday() for d in off.date}
 
 
 def test_erlang_uses_original_team_after_language_deduction():

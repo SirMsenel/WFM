@@ -5,6 +5,9 @@ def transferred_capacity(state,frame):
     """Seçilen yabancı vardiyaların 30 dk kişi katkısını döndür."""
     import pandas as pd
     from modules.vardiya_plani.vardiya_motoru import bounds
+    from ortak.vardiya_kosullari import counts
+    rules=state.get('shift_rules') or {}
+    staff={str(p['employee_id']):p for p in state.get('employees_cache',[])}
     valid={(pd.Timestamp(day).strftime('%Y-%m-%d'),int(slot)) for day,slot in zip(frame['Tarih'],frame['Slot'])}
     people_by_slot={key:set() for key in valid}
     plans=state.get('foreign_language_plans') or {}
@@ -12,7 +15,8 @@ def transferred_capacity(state,frame):
         selected={str(eid) for eid in raw_ids};result=plans.get(lang) or {}
         for row in result.get('plan',[]):
             eid=str(row.get('employee_id'))
-            if eid not in selected:continue
+            if eid not in selected or not row.get('call_capacity',True) or row.get('support'):continue
+            if eid in staff and not counts(staff[eid],row['date'],rules):continue
             span=bounds(row)
             if not span:continue
             begin,end=map(pd.Timestamp,span)

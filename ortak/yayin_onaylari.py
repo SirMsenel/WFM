@@ -70,6 +70,17 @@ def approval_signature(state, languages, reviewed=None):
     people = [p for p in state.get('employees_cache', []) if (p.get('language') or 'tr') in languages]
     identities = {str(p.get(field)) for p in people for field in ('employee_id', 'username') if p.get(field)}
     scoped['employees_cache'] = sorted(people, key=lambda p: str(p['employee_id']))
+    # Başka bir dilin günlük destek/ek gece görevi bekleyen onayı eskitmesin.
+    rules = deepcopy(state.get('shift_rules') or {})
+    employee_ids = {str(p['employee_id']) for p in people}
+    duties = {day:sorted(str(k) for k in ids if str(k) in employee_ids)
+              for day,ids in rules.pop('support_days',{}).items()}
+    if any(duties.values()):
+        rules['support_days']={d:ids for d,ids in duties.items() if ids}
+    night = rules.get('night',{})
+    extra = {day:k for day,k in night.pop('extra_outsource',{}).items() if str(k) in employee_ids}
+    if extra:night['extra_outsource']=extra
+    scoped['shift_rules']=rules
     for key in ('fixed_shift_records', 'shift_overrides', 'trk_requests', 'plan_overrides'):
         def belongs(row):
             owner = row.get('request') or row

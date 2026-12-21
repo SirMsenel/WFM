@@ -14,7 +14,7 @@ def night_gaps(state):
     for day in pd.date_range(state['plan_ctx']['start'],state['plan_ctx']['end']):
         for lang,number in target.items():
             if not included.get(lang,True):continue
-            count=sum(r.get('shift_code')=='GECE' and r['date']==str(day.date()) and people.get(str(r['employee_id']),{}).get('language')==lang for r in unique.values())
+            count=sum(r.get('shift_code')=='GECE' and not r.get('extra_night') and r['date']==str(day.date()) and people.get(str(r['employee_id']),{}).get('language')==lang for r in unique.values())
             if count<int(number):result.append({'Tarih':str(day.date()),'Dil':LANG_LABELS.get(lang,lang),'Gerekli':int(number),'Yerleştirilen':count,'Eksik':int(number)-count})
     return result
 

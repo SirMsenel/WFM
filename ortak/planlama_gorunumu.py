@@ -153,7 +153,11 @@ def workload_efficiency_summary(result,title='Planlanan Süre, Çağrı Kapasite
         counted=coverage[coverage['Sayaca Dahil']] if 'Sayaca Dahil' in coverage else coverage
         source='Net Agent' if 'Net Agent' in counted else 'İhtiyaç';net_minutes=float(pd.to_numeric(counted[source],errors='coerce').fillna(0).clip(lower=0).sum())*30
     planned_loss=meal_minutes+break_minutes+coaching_minutes+report_minutes
-    call_minutes=max(0.,work_minutes-planned_loss)
+    outside=sum((span[1]-span[0]).total_seconds()/60 for row in plan
+                if (row.get('support') or not row.get('call_capacity',True)) and (span:=bounds(row)))
+    outside_status=sum((pd.Timestamp(r['end'])-pd.Timestamp(r['start'])).total_seconds()/60 for r in items
+                       if not r.get('call_capacity',True) and r.get('kind') in ('Mola','Yemek','Koçluk'))
+    call_minutes=max(0.,work_minutes-outside-planned_loss+outside_status)
     utilization=100*min(call_minutes,net_minutes)/call_minutes if call_minutes else 0.
     from ortak.modern_kartlar import hms as duration,inset_cards
     st.markdown('#### '+title)

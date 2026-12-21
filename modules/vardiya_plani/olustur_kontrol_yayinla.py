@@ -72,6 +72,40 @@ def render_group_priority():
 
 
 
+def daily_duties(state, context, people):
+    from copy import deepcopy
+    from ortak.personel_esleme import staff_record
+    staff = {str(p['employee_id']):staff_record(p) for p in people}
+    def name(key):
+        return f"{staff[key].get('full_name', key)} · {key}"
+    with st.expander('Günlük destek ve ek gece görevi'):
+        day = st.selectbox('Görev tarihi', [str(d.date()) for d in pd.date_range(context['start'],context['end'])],
+                           format_func=lambda d:pd.Timestamp(d).strftime('%d.%m.%Y'),key='duty_day')
+        if not day:return
+        rules = deepcopy(state['shift_rules'])
+        support = rules.setdefault('support_days',{})
+        nights = rules.setdefault('night',{}).setdefault('extra_outsource',{})
+        selected = st.multiselect('Destek personeli',list(staff),[k for k in support.get(day,[]) if k in staff],
+                                  format_func=name,key='daily_support_'+day)
+        st.caption('Destek vardiyada görünür. Hat, yemek ve mola hesabına girmez.')
+        extra = [None]+[k for k,p in staff.items() if p['work_type']=='dis_kaynak']
+        current = nights.get(day)
+        pick = st.selectbox('Ek dış kaynak · gece çıkış sabahı (kontenjan dışı)',extra,
+                            index=extra.index(current) if current in extra else 0,
+                            format_func=lambda k:name(k) if k else 'Ek personel yok',key='daily_extra_'+day)
+        if st.button('Günlük görevleri kaydet',key='save_daily_duties'):
+            if pick in selected:
+                st.warning('Aynı kişi hem destek hem ek gece görevine seçilemez.')
+                return
+            if selected:support[day]=selected
+            else:support.pop(day,None)
+            if pick:nights[day]=pick
+            else:nights.pop(day,None)
+            state['shift_rules']=rules
+            save_keys(state)
+            st.success('Günlük görevler kaydedildi. Taslağı yeniden oluşturun.')
+
+
 def render():
     state=st.session_state
     st.subheader('Oluştur, Kontrol Et ve Yayınla')
@@ -82,6 +116,7 @@ def render():
     coverage_controls(state)
     people=planner_people(state)
     if state.get('publication_notice'):st.success(state.pop('publication_notice'))
+    daily_duties(state,context,people)
     render_group_priority()
     with st.expander('Otomatik vardiya motoru nasıl yerleştirir?'):
         st.markdown('''Motor, önce kesin kayıtları (onaylı izin/talep, gece, ders-sınav ve elle girilmiş vardiya) korur. Ardından seçtiğin grup sırasına göre her personel için yarım saatlik ihtiyaç açığını en çok azaltan vardiyayı dener. Her denemede dil, çalışma grubu, işe giriş/ayrılış tarihi, 11 saat dinlenme, en fazla ardışık gün, haftalık OFF, ders/sınav, gece, Cuma kuralı, vardiya süresi ve dönem hedefleri kontrol edilir. Son aşamada yemek ve mola hakları otomatik dağıtılır; açıklar ile kural ihlalleri yayın öncesinde ayrıca gösterilir.''')

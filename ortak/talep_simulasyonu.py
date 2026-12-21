@@ -2,6 +2,7 @@
 from copy import deepcopy
 import pandas as pd
 from ortak.talep_servisi import _store,now
+from ortak.vardiya_kosullari import TIME_REQUEST,respects
 
 
 def decide(state,req,action,note=''):
@@ -14,7 +15,7 @@ def decide(state,req,action,note=''):
     if action=='takeover':new.update(queue='WFM',status='Planlama üstlendi',claimed_by=profile['username'])
     elif action=='simulate':
         from ortak.planlama import REQUEST_CODES
-        if req['type'] not in REQUEST_CODES:raise ValueError('Bu talep, kendi onay ekranından sonuçlandırılır.')
+        if req['type'] not in REQUEST_CODES and req['type']!=TIME_REQUEST:raise ValueError('Bu talep, kendi onay ekranından sonuçlandırılır.')
         new.update(queue='SIMULATION',status='Simülasyonda',simulated_by=profile['username'])
     else:new.update(queue='Closed',status='İptal Edildi',decision_note=note)
     new.setdefault('events',[]).append({'at':now(),'actor':profile['username'],'action':{'takeover':'Planlama üstlendi','simulate':'Taslağa simüle edildi; yayın onayı bekleniyor','cancel_planning':'Planlama talebi iptal etti'}[action],'from':req.get('status'),'to':new['status'],'note':note})
@@ -28,7 +29,7 @@ def _publication_decision(req,bykey,identities,start,end,actor):
     eid=identities.get(str(req.get('employee_id'))) or identities.get(str(req.get('created_by')))
     code=REQUEST_CODES.get(req.get('type'))
     first=req.get('start_date')
-    if not eid or not code or not first:
+    if not eid or (not code and req.get('type')!=TIME_REQUEST) or not first:
         return None
     last=str(req.get('end_date') or first)
     all_days=[str(day.date()) for day in pd.date_range(first,last)]
@@ -39,6 +40,11 @@ def _publication_decision(req,bykey,identities,start,end,actor):
     for day in relevant:
         row=bykey.get((eid,day))
         fits=bool(row and row.get('shift_code')==code)
+        if row and code=='YILLIK_IZIN' and row.get('annual_off') and row.get('shift_code')=='OFF':
+            fits=True
+        if row and req.get('type')==TIME_REQUEST:
+            from modules.vardiya_plani.vardiya_motoru import bounds
+            fits=respects(req,row,bounds(row))
         if fits and code in {'GECE','MESAI','WORK'}:
             for field in ('start','end'):
                 requested=req.get(field) or req.get(field+'_time') or req.get('overtime_'+field)

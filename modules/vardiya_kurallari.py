@@ -8,6 +8,33 @@ from ortak.cagri_tahmin_servisi import DAY_NAMES
 from ortak.calisma_alani_deposu import save_keys
 
 
+def capacity_controls(state, rules):
+    from ortak.personel import LANG_LABELS, planner_people
+    people = {str(p['employee_id']):p for p in planner_people(state)}
+    def label(eid):
+        return f"{people[eid].get('full_name',eid)} · {eid}"
+    with st.expander('Çağrı kapasitesi · dahil et / hariç tut'):
+        st.caption('Öncelik kişi → lokasyon → dil. Seçilmeyenler varsayılan olarak dahildir. Vardiya, yemek ve mola hakları korunur.')
+        policy = rules.setdefault('call_capacity',{})
+        for scope,title,choices,fmt in [
+                ('languages','Dil',sorted(set(LANG_LABELS)|{p.get('language') or 'tr' for p in people.values()}),lambda k:LANG_LABELS.get(k,k)),
+                ('locations','Lokasyon',sorted({str(p['location']) for p in people.values() if p.get('location')}),str),
+                ('people','Personel',list(people),label)]:
+            saved = policy.get(scope,{})
+            a,b = st.columns(2)
+            selected = {}
+            for col,yes,action in [(a,True,'dahil'),(b,False,'hariç')]:
+                values = col.multiselect(f'{title} · {action}',choices,
+                    default=[k for k in choices if saved.get(k) is yes],
+                    format_func=fmt,key=f'line_{scope}_{yes}')
+                if set(selected).intersection(values):
+                    st.warning(f'{title} için aynı seçimi iki listeden birinden kaldırın.')
+                    return False
+                selected.update(dict.fromkeys(values,yes))
+            policy[scope] = {**{k:v for k,v in saved.items() if k not in choices},**selected}
+    return True
+
+
 def render():
     s=st.session_state;r=deepcopy(s['shift_rules']);st.subheader('Mesai Kuralları');a,b=st.columns(2)
     with a.container(border=True,height=550):
@@ -22,6 +49,7 @@ def render():
             enforcement=st.segmented_control('Gece blok kuralı',['Esnek','Kesin'],default='Kesin' if n.get('weekly_pattern_hard') else 'Esnek',key='night_weekly_pattern_strength') or 'Esnek'
             n['weekly_pattern_hard']=enforcement=='Kesin'
             st.caption('Esnek: ihtiyaç karşılanamazsa blok dışına çıkabilir ve uyarı üretir. Kesin: personelin belirlenen 3/4 günlük gece bloğu dışına vardiya yazılmaz.')
+        st.caption('Gece çıkış sabahına yazılır. Salı–perşembe gece sonrası cuma–pazar OFF. Cuma–pazartesi gece öncesi pazartesi–perşembe, sonrasında salı OFF.')
         for k,label in [('night_window_start','Gece başlangıç'),('night_window_end','Gece bitiş')]:g[k]=clock(label,value=time.fromisoformat(g[k]),key='p7_'+k).strftime('%H:%M')
         target=n.setdefault(n['mode'],{'tr':0,'en':0,'ar':0});cols=st.columns(3)
         for col,lang in zip(cols,['tr','en','ar']):target[lang]=col.number_input(lang.upper(),0,100,int(target.get(lang,0)))
@@ -68,8 +96,9 @@ def render():
         with y:
             capacity['bridge_gap_slots']=number('Eksik blokları birleştirme toleransı (yarım saat)',0,6,int(capacity.get('bridge_gap_slots',1)),key='bridge_gap_slots',help='İki eksik blok arasında bu kadar dolu yarım saat varsa tek vardiya önerisi üretilebilir.')
         school=r.setdefault('school',{});school['holiday_priority']=st.checkbox('Bayram önceliği',school.get('holiday_priority',True));school['summer_months']=st.multiselect('Ders uygulanmayan yaz ayları',list(range(1,13)),default=school.get('summer_months',[6,7,8]))
+    valid_capacity = capacity_controls(s,r)
     sync=st.checkbox('Seçili dönemin kesin gece kayıtlarını yeni saatlere uyarla',True,key='rules_sync_nights')
-    if st.button('Kaydet ve Uygula',key='rules_apply',type='primary'):
+    if st.button('Kaydet ve Uygula',key='rules_apply',type='primary',disabled=not valid_capacity):
         from ortak.mesai_kurallari_servisi import apply_rules
         try:
             apply_rules(s,r,sync);st.success('Kurallar kaydedildi. Taslağı yeniden oluşturun.')

@@ -116,7 +116,7 @@ def build_shift_grid(employees: list[dict], year: int, month: int) -> pd.DataFra
             from ortak.planlama import SHIFT_LABELS
             from modules.vardiya_plani.vardiya_motoru import untimed_status
             label=SHIFT_LABELS.get(code,code) if untimed_status(record) else None
-            values[date.fromisoformat(record["date"])] = label or f"{record.get('start', '')}-{record.get('end', '')}"
+            values[date.fromisoformat(record["date"])] = label or ('Destek · ' if record.get('support') else '')+f"{record.get('start', '')}-{record.get('end', '')}"
 
         row = {
             "Ad Soyad": full_name,

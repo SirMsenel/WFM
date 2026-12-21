@@ -31,7 +31,7 @@ def reconcile_statuses(db,state,after,current,change_id):
         if coverage.empty:raise ValueError('Düzenlenen gün için ihtiyaç verisi yok; statüler yeniden kontrol edilemedi.')
         coverage=coverage.rename(columns={'Planlanan Agent':'İhtiyaç'});coverage['Atanan']=0.
         for i,r in coverage.iterrows():
-            a=pd.Timestamp(r['Tarih'])+pd.Timedelta(minutes=(int(r['Slot'])-1)*30);b=a+pd.Timedelta(minutes=30);coverage.at[i,'Atanan']=sum(max(0,(min(b,pd.Timestamp(span[1]))-max(a,pd.Timestamp(span[0]))).total_seconds()/1800) for x in roster if (span:=bounds(x)))
+            a=pd.Timestamp(r['Tarih'])+pd.Timedelta(minutes=(int(r['Slot'])-1)*30);b=a+pd.Timedelta(minutes=30);coverage.at[i,'Atanan']=sum(max(0,(min(b,pd.Timestamp(span[1]))-max(a,pd.Timestamp(span[0]))).total_seconds()/1800) for x in roster if x.get('call_capacity',True) and not x.get('support') and (span:=bounds(x)))
         coverage['Eksik']=(coverage['İhtiyaç']-coverage.Atanan).clip(lower=0);coverage['Fazla']=(coverage.Atanan-coverage['İhtiyaç']).clip(lower=0)
         check=dict(state);check['_status_fixed_baseline']=[r[2] for r in existing if r not in affected and str(r[2]['employee_id']) in ids];check['_coaching_roster']=roster;check['_status_call_reserve_windows']=[(r['employee_id'],r['start'],r['end']) for r in cancellations if r.get('source')!='coaching_openings' and (not pubs or r.get('publication_id') in pubs)];check['_coaching_closed_windows']=[(r['start'],r['end']) for r in cancellations if r.get('source')=='coaching_openings' and (not pubs or r.get('publication_id') in pubs)];check['status_rules']={**state['status_rules'],'coaching_by_leader':True}
         used={}

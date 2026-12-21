@@ -47,22 +47,23 @@ class NightPatternTests(unittest.TestCase):
         from modules.vardiya_plani.vardiya_motoru import generate_plan
         rules=default_shift_rules();rules['night'].update(auto_fill=True,weekly_pattern_enabled=True,weekly_pattern_hard=True,normal={'tr':1,'en':0,'ar':0});rules['work_type']['akademi'].update(min_off_days=1,max_consecutive_days=6)
         people=[dict(emp('1','akademi'),language='tr',sicil_no='1'),dict(emp('2','akademi'),language='tr',sicil_no='2')]
-        plan=generate_plan(people,demand(days=7,count=0,slots=range(1,49)),rules,list(rules['work_type']),DAY,DAY+timedelta(days=6),auto_night=True)
+        tuesday=DAY+timedelta(days=1)
+        plan=generate_plan(people,demand(start=tuesday,days=7,count=0,slots=range(1,49)),rules,list(rules['work_type']),tuesday,tuesday+timedelta(days=6),auto_night=True)
         nights=[r for r in plan['plan'] if r['shift_code']=='GECE'];self.assertEqual(len(nights),7)
-        self.assertEqual({pd.Timestamp(r['date']).weekday() for r in nights if r['employee_id']=='2'},{0,1,2});self.assertEqual({pd.Timestamp(r['date']).weekday() for r in nights if r['employee_id']=='1'},{3,4,5,6})
+        self.assertEqual({pd.Timestamp(r['date']).weekday() for r in nights if r['employee_id']=='2'},{1,2,3});self.assertEqual({pd.Timestamp(r['date']).weekday() for r in nights if r['employee_id']=='1'},{0,4,5,6})
 
 
     def test_fixed_night_block_sets_cohort_and_keeps_rest_of_week_off(self):
-        """Pzt–Çar onaylı gecesi olan kişi, ihtiyaç olsa da haftanın kalanında OFF kalır."""
+        """Sal–Per çıkışlı onaylı gecesi olan kişi, ihtiyaç olsa da haftanın kalanında OFF kalır."""
         from ortak.varsayilan_kurallar import default_shift_rules
         from modules.vardiya_plani.vardiya_motoru import generate_plan
         rules=default_shift_rules();rules['night'].update(weekly_pattern_enabled=True,weekly_pattern_hard=True)
         monday=DAY-timedelta(days=DAY.weekday())
-        # sicil 1 karma ile 4-gece kohortuna düşer; kendi geceleri Pzt–Çar olduğu için 3-gece sayılmalı.
+        # sicil 1 karma ile 4-gece kohortuna düşer; kendi geceleri Sal–Per olduğu için 3-gece sayılmalı.
         person=dict(emp('1','akademi'),language='tr',sicil_no='1')
-        fixed=[{'employee_id':'1','date':str(monday+timedelta(days=i)),'shift_code':'GECE','start':'00:00','end':'08:00','source':'approved_request'} for i in range(3)]
+        fixed=[{'employee_id':'1','date':str(monday+timedelta(days=i)),'shift_code':'GECE','start':'00:00','end':'08:00','source':'approved_request'} for i in range(1,4)]
         result=generate_plan([person],demand(days=7,count=3,slots=range(17,40),start=monday),rules,list(rules['work_type']),monday,monday+timedelta(days=6),fixed=fixed)
-        rest=[r for r in result['plan'] if pd.Timestamp(r['date']).weekday()>=3]
+        rest=[r for r in result['plan'] if pd.Timestamp(r['date']).weekday()>=4]
         self.assertEqual({r['shift_code'] for r in rest},{'OFF'})
         self.assertFalse([i for i in result['issues'] if 'blok düzeni' in i['Sorun']])
 
@@ -156,7 +157,7 @@ _interval_result({"coverage":coverage},"en")
         self.assertFalse(any(item['kind'] in {'Yemek','Mola'} for item in result['breaks']))
         self.assertTrue(any(issue.get('severity')=='error' for issue in result['issues']))
 
-    def test_foreign_plan_reorders_groups_to_close_early_gap_and_ignores_main_draft(self):
+    def test_foreign_plan_closes_early_gap_and_preserves_manual_input(self):
         from ortak.varsayilan_kurallar import default_shift_rules
         from modules.vardiya_plani.yabanci_dil_plani import _build
         day=pd.Timestamp('2026-11-23').date()
@@ -165,7 +166,7 @@ _interval_result({"coverage":coverage},"en")
         need=pd.DataFrame([{'Tarih':day,'Slot':slot,'Planlanan Agent':2 if 17<=slot<=48 else 0,'Net Agent':2 if 17<=slot<=48 else 0} for slot in range(1,49)])
         state={'employees_cache':people,'shift_rules':default_shift_rules(),'plan_ctx':{'start':day,'end':day},'plan_ctx_confirmed':True,'plan_group_priority':['akademi','fulltime','dis_kaynak'],'planning_languages':{'tr':True,'en':True,'ar':True},'draft_shift_plan':[dict(row('3',day),source='manual_single')],'fixed_shift_records':[],'shift_overrides':[],'published_shift_plan':[],'trk_requests':[],'group_hour_targets':[],'status_rules':{'enabled':False},'acad_schedules':schedules}
         result=_build(state,'en',need);active=result['coverage'][result['coverage'].Slot.between(17,48)]
-        self.assertEqual(active['Eksik'].sum(),0);self.assertFalse(any(record.get('source')=='manual_single' for record in result['plan']))
+        self.assertEqual(active['Eksik'].sum(),0);self.assertEqual([(r['employee_id'],r['start'],r['end']) for r in result['plan'] if r.get('source')=='manual_single'],[('3','08:00','17:00')])
 
     def test_only_selected_foreign_person_counts_in_main_plan_and_others_are_reserved(self):
         from unittest.mock import patch

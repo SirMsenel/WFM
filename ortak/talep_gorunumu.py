@@ -41,6 +41,8 @@ def render_detail(req,key):
     for col,(label,value,color) in zip(st.columns(3),cards):
         col.markdown(f'<div style="height:124px;border:1px solid #dce6ed;border-top:4px solid {color};border-radius:16px;padding:15px;background:#f9fbfd;box-sizing:border-box"><div style="color:{color};font-weight:700;font-size:13px;margin-bottom:12px">{escape(label)}</div><div style="font-size:17px;font-weight:600;color:#203b4b;overflow-wrap:anywhere;max-height:66px;overflow:auto;line-height:1.3">{escape(str(value))}</div></div>',unsafe_allow_html=True)
     fields=[('Kayıt numarası',req['id'])]
+    if req.get('condition_label'):fields.append(('Saat koşulu',req['condition_label']))
+    if req.get('submitted_by_role')=='tl':fields.append(('İleten takım lideri',req['submitted_by']))
     if req.get('start_date'):fields.append(('Tarih',formatted(req['start_date'])+' → '+formatted(req.get('end_date') or req['start_date'])))
     if req.get('overtime_start'):fields.append(('Saat',str(req['overtime_start'])+' → '+str(req.get('overtime_end') or 'Belirtilmedi')))
     fields.append(('Onay beklenen',stage(req)))
@@ -109,7 +111,7 @@ def render_center(audience='all', key='requests'):
     render_detail(req,key)
     if role=='wfm':
         from ortak.planlama import REQUEST_CODES
-        if req.get('type') in REQUEST_CODES:
+        if req.get('type') in REQUEST_CODES or req.get('type')=='Saat Koşulu Talebi':
             note=st.text_input('Planlama işlem gerekçesi',key=key+'_planning_reason_'+req['id'])
             a,b,c=st.columns(3)
             for col,label,action in [(a,'Üstlen','takeover'),(b,'Simüle Et','simulate'),(c,'Talebi İptal Et','cancel_planning')]:

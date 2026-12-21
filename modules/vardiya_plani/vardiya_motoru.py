@@ -42,6 +42,9 @@ def bounds(row):
     if start == end:
         raise ValueError("Başlangıç ve bitiş aynı olamaz.")
     if end < start:
+        # Eski, başlangıç tarihli arşivler değişmez. Yeni GECE kaydı çıkış günündedir.
+        if row.get('shift_code') == 'GECE' and row.get('night_exit'):
+            day -= timedelta(days=1)
         end += 1440
     base = datetime.combine(day, time())
     return base + timedelta(minutes=start), base + timedelta(minutes=end)
@@ -84,6 +87,11 @@ def generate_plan(employees, demand, rules, group_order, start, end, fixed=(),
         staff[eid] = emp
     if not staff:
         raise ValueError("Planlanabilecek agent bulunamadı.")
+    from ortak.vardiya_kosullari import annual_off, counts, respects, support, night_block
+    fixed = annual_off(fixed, staff.values())
+    def on_line(eid, day):
+        return counts(staff[eid], day, rules)
+
     df = demand.copy()
     if not {"Tarih", "Slot", "Planlanan Agent"} <= set(df):
         raise ValueError("İhtiyaç tablosunda Tarih, Slot, Planlanan Agent gerekli.")
@@ -123,20 +131,12 @@ def generate_plan(employees, demand, rules, group_order, start, end, fixed=(),
     general = rules.get("general", {})
     boost = rules.get("boosts", {})
 
-    # Kesin/onaylı gece kaydı olan personelin bloğu kendi gecelerinden belirlenir.
-    fixed_night_days=defaultdict(set)
-    for raw in fixed:
-        if raw.get('shift_code')=='GECE':
-            try:fixed_night_days[str(raw.get('employee_id'))].add(date.fromisoformat(str(raw['date'])[:10]).weekday())
-            except (ValueError,KeyError,TypeError):pass
-
     def night_pattern_days(eid):
-        """Personeli kararlı biçimde 3-gece veya 4-gece kohortuna ayır."""
-        nights=fixed_night_days.get(str(eid))
-        if nights and nights<={0,1,2}:return {0,1,2}
-        if nights and nights<={3,4,5,6}:return {3,4,5,6}
         token=str(staff.get(str(eid),{}).get('sicil_no') or eid)
-        return {0,1,2} if sum(map(ord,token))%2==0 else {3,4,5,6}
+        return {1,2,3} if sum(map(ord,token))%2==0 else {4,5,6,0}
+
+    def standard_night(row):
+        return row.get('shift_code')=='GECE' and not row.get('extra_night')
 
     def friday_rule(group):
         cfg=rules.get('friday',{});specific=cfg.get('group_rules',{}).get(group)
@@ -169,6 +169,9 @@ def generate_plan(employees, demand, rules, group_order, start, end, fixed=(),
         if interval is None:
             return []
         problems = []
+        for req in emp.get('time_requests', []):
+            if not respects(req, row, interval):
+                problems.append('Saat koşulu karşılanmıyor · '+req['condition_label'])
         duration = (interval[1] - interval[0]).total_seconds() / 3600
         max_hours = float(rule.get("shift_total_hours_max", rule.get("shift_total_hours", 24)))
         if group=='fulltime' and row.get('shift_code')=='MESAI' and rules.get('capacity'):
@@ -185,7 +188,8 @@ def generate_plan(employees, demand, rules, group_order, start, end, fixed=(),
         night = row.get("shift_code") == "GECE"
         if night:
             nr = rules.get("night", {})
-            if not nr.get("enabled", True) or group not in nr.get("allowed_work_types", ["akademi"]) or not rule.get("night_allowed", False):
+            extra = row.get('extra_night') and group == 'dis_kaynak'
+            if not nr.get("enabled", True) or (not extra and (group not in nr.get("allowed_work_types", ["akademi"]) or not rule.get("night_allowed", False))):
                 problems.append("Bu grup için gece vardiyasına izin yok")
             if 'night_window_start' in general and 'night_window_end' in general:
                 begin=minutes(row['start']);finish=begin+duration*60
@@ -194,10 +198,16 @@ def generate_plan(employees, demand, rules, group_order, start, end, fixed=(),
                     ne+=1440
                 if begin<ns or finish>ne:
                     problems.append('Gece vardiyası tanımlı gece saatleri dışında')
-            if nr.get('weekly_pattern_enabled') and day.weekday() not in night_pattern_days(eid):
-                message='Gece haftalık blok düzeni dışında (ilk 3 gece / son 4 gece)'
+        nr = rules.get('night', {})
+        if nr.get('weekly_pattern_enabled'):
+            off = night_block(day)[1] if standard_night(row) else ()
+            if any((other_day in off and bounds(other)) or
+                   (standard_night(other) and day in night_block(other_day)[1])
+                   for other in prior
+                   for other_day in [date.fromisoformat(str(other['date'])[:10])]):
+                message='Gece bloğuna bağlı OFF gününde çalışma var'
                 problems.append(message if nr.get('weekly_pattern_hard') else 'Soft kural: '+message)
-        else:
+        if not night:
             earliest = minutes(general.get("weekend_general_start" if day.weekday() >= 5 else "weekday_general_start", "08:00"))
             begin = minutes(row["start"])
             early_boost = (group == "fulltime" and day.weekday() < 5 and begin == 420
@@ -267,7 +277,7 @@ def generate_plan(employees, demand, rules, group_order, start, end, fixed=(),
             if not start <= day <= end:
                 by_employee[eid].append(row)
                 if interval:
-                    covered[indices(interval)] += 1
+                    covered[indices(interval)] += int(on_line(eid,day))
         except (ValueError, TypeError, KeyError) as exc:
             issue(row, f"Geçmiş vardiya okunamadı: {exc}")
 
@@ -290,12 +300,12 @@ def generate_plan(employees, demand, rules, group_order, start, end, fixed=(),
                     if str(old.get("date")) == str(row["date"]):
                         old_interval = bounds(old)
                         if old_interval:
-                            covered[indices(old_interval)] -= 1
+                            covered[indices(old_interval)] -= int(on_line(eid,day))
                     else:
                         kept.append(old)
                 by_employee[eid] = kept + [row]
                 if interval:
-                    covered[indices(interval)] += 1
+                    covered[indices(interval)] += int(on_line(eid,day))
         except (ValueError, TypeError, KeyError) as exc:
             issue(raw, f"Komşu sabit vardiya okunamadı: {exc}")
 
@@ -324,69 +334,83 @@ def generate_plan(employees, demand, rules, group_order, start, end, fixed=(),
             occupied.add(key)
             by_employee[eid].append(row)
             if interval:
-                covered[indices(interval)] += 1
+                covered[indices(interval)] += int(on_line(eid,day))
         except (ValueError, TypeError, KeyError) as exc:
             issue(row, f"Geçersiz sabit kayıt: {exc}")
 
     days = [start + timedelta(days=i) for i in range((end-start).days+1)]
-    # Kesin haftalık gece bloğu: kesin/onaylı gece kaydı olan personel, o hafta
-    # blok dışındaki günlerde OFF kalır. Otomatik doldurma bu günlere vardiya yazmaz.
-    weekly_nights=rules.get('night',{})
-    if auto_fill and weekly_nights.get('enabled',True) and weekly_nights.get('weekly_pattern_enabled') and weekly_nights.get('weekly_pattern_hard'):
-        for eid in sorted(staff):
-            nights=[date.fromisoformat(str(r['date'])[:10]) for r in plan if str(r['employee_id'])==eid and r.get('shift_code')=='GECE']
-            block=night_pattern_days(eid)
-            for monday in sorted({d-timedelta(days=d.weekday()) for d in nights}):
-                for d in days:
-                    if monday<=d<monday+timedelta(days=7) and d.weekday() not in block and (eid,d) not in occupied:
-                        off={'employee_id':eid,'date':d.isoformat(),'group':staff[eid]['work_type'],'shift_code':'OFF','start':None,'end':None,'source':'auto','note':'Haftalık gece bloğu'}
-                        plan.append(off);by_employee[eid].append(off);occupied.add((eid,d))
-    # Night records used to be accepted only as manually entered/fixed data.
-    # The planning screen can now explicitly request that uncovered night quotas
-    # are completed first, without changing the default engine behaviour used by
-    # imports and historical tests.
     night_rules=rules.get('night',{})
+    blocks=night_rules.get('enabled',True) and night_rules.get('weekly_pattern_enabled')
+    hard_blocks=blocks and night_rules.get('weekly_pattern_hard')
+
+    def reserve_rest(eid, rest):
+        for d in rest:
+            if start<=d<=end and (eid,d) not in occupied:
+                off=dict(employee_id=eid,date=str(d),group=staff[eid]['work_type'],shift_code='OFF',
+                         start=None,end=None,source='auto',note='Haftalık gece bloğu')
+                plan.append(off)
+                by_employee[eid].append(off)
+                occupied.add((eid,d))
+
+    if auto_fill and hard_blocks:
+        for eid, records in list(by_employee.items()):
+            for record in list(records):
+                if standard_night(record):
+                    reserve_rest(eid,night_block(date.fromisoformat(str(record['date'])[:10]))[1])
+
     if auto_fill and auto_night and night_rules.get('enabled',True):
         quota=night_rules.get(night_rules.get('mode','normal'),{})
         allowed=set(night_rules.get('allowed_work_types',[]))
         night_start=general.get('night_window_start','00:00');night_end=general.get('night_window_end','08:00')
-        hard_blocks=night_rules.get('weekly_pattern_enabled') and night_rules.get('weekly_pattern_hard')
-        if hard_blocks:
-            for monday in sorted({day-timedelta(days=day.weekday()) for day in days}):
-                week=[day for day in days if monday<=day<monday+timedelta(days=7)]
-                for weekdays in ({0,1,2},{3,4,5,6}):
-                    block=[d for d in week if d.weekday() in weekdays]
-                    if not block:continue
-                    for language,target in quota.items():
-                        if languages is not None and not languages.get(language,True):continue
-                        entries=[(eid,p) for eid,p in staff.items() if eid not in auto_excluded_ids and p.get('language','tr')==language and p.get('work_type') in allowed and groups.get(p.get('work_type'),{}).get('night_allowed') and night_pattern_days(eid)==weekdays]
-                        for eid,p in entries:
-                            existing={str(r['date']):r for r in by_employee[eid]}
-                            proposed=[]
-                            for d in block:
-                                prior=existing.get(str(d))
-                                if prior and prior.get('shift_code')=='GECE':continue
-                                present=sum(r['shift_code']=='GECE' and str(r['date'])==str(d) and staff.get(str(r['employee_id']),{}).get('language')==language for r in plan)
-                                if prior or present>=int(target or 0):break
-                                row=dict(employee_id=eid,date=str(d),group=p['work_type'],shift_code='GECE',start=night_start,end=night_end,source='auto_night',note='Haftalık gece bloğu')
-                                if any(not x.startswith('Soft kural:') for x in violations(row,by_employee[eid]+proposed)):break
-                                proposed.append(row)
-                            else:
-                                if any(str(d) in existing and bounds(existing[str(d)]) for d in week if d not in block):continue
-                                for r in proposed:
-                                    plan.append(r);by_employee[eid].append(r);occupied.add((eid,date.fromisoformat(r['date'])));covered[indices(bounds(r))]+=1
-                                for d in week:
-                                    if d not in block and (eid,d) not in occupied:
-                                        off=dict(employee_id=eid,date=str(d),group=p['work_type'],shift_code='OFF',start=None,end=None,source='auto',note='Haftalık gece bloğu')
-                                        plan.append(off);by_employee[eid].append(off);occupied.add((eid,d))
+        if blocks:
+            # Aynı blok için tek kişi seçilir. Sınırdaki devam vardiyalarında
+            # önceki yayın önceliklidir. Dönem dışına yeni kayıt yazılmaz.
+            for full_block,rest in dict.fromkeys(night_block(d) for d in days):
+                block=[d for d in full_block if start<=d<=end]
+                for language,target in quota.items():
+                    if not target or languages is not None and not languages.get(language,True):continue
+                    entries=[]
+                    for eid,p in staff.items():
+                        if eid in auto_excluded_ids or (p.get('language') or 'tr')!=language:continue
+                        if p['work_type'] not in allowed or not groups[p['work_type']].get('night_allowed'):continue
+                        if not all(on_line(eid,d) for d in block):continue
+                        previous={str(r['date']):r for r in by_employee[eid]}
+                        continuity=sum(standard_night(previous.get(str(d),{})) for d in full_block)
+                        if any(bounds(previous[str(d)]) for d in rest if str(d) in previous):continue
+                        if any(support(p,d,rules) for d in rest):continue
+                        entries.append((-continuity,block[0].weekday() not in night_pattern_days(eid),eid))
+                    remaining={d:int(target)-sum(standard_night(r) and r['date']==str(d)
+                               and (staff[r['employee_id']].get('language') or 'tr')==language for r in plan)
+                               for d in block}
+                    for _,__,eid in sorted(entries):
+                        if max(remaining.values())<=0:break
+                        existing={str(r['date']):r for r in by_employee[eid]}
+                        proposed=[]
+                        for d in block:
+                            prior=existing.get(str(d))
+                            if prior and standard_night(prior):continue
+                            if prior or remaining[d]<=0:break
+                            row=dict(employee_id=eid,date=str(d),group=staff[eid]['work_type'],shift_code='GECE',
+                                     start=night_start,end=night_end,source='auto_night',night_exit=True,note='Haftalık gece bloğu')
+                            if any(not x.startswith('Soft kural:') for x in violations(row,by_employee[eid]+proposed)):break
+                            proposed.append(row)
+                        else:
+                            for r in proposed:
+                                d=date.fromisoformat(r['date'])
+                                remaining[d]-=1
+                                plan.append(r)
+                                by_employee[eid].append(r)
+                                occupied.add((eid,d))
+                                covered[indices(bounds(r))]+=1
+                            reserve_rest(eid,rest)
         for day in ([] if hard_blocks else days):
             for language,needed in quota.items():
                 needed=int(needed or 0)
                 if not needed or languages is not None and not languages.get(language,True):
                     continue
-                present=sum(1 for row in plan if row.get('shift_code')=='GECE' and row['date']==str(day) and staff.get(str(row['employee_id']),{}).get('language')==language)
+                present=sum(1 for row in plan if row.get('shift_code')=='GECE' and not row.get('extra_night') and row['date']==str(day) and staff.get(str(row['employee_id']),{}).get('language')==language)
                 candidates=[eid for eid,person in staff.items()
-                            if eid not in auto_excluded_ids
+                            if eid not in auto_excluded_ids and on_line(eid,day)
                             and person.get('language','tr')==language and person.get('work_type') in allowed
                             and groups.get(person.get('work_type'),{}).get('night_allowed',False)
                             and (eid,day) not in occupied]
@@ -394,7 +418,7 @@ def generate_plan(employees, demand, rules, group_order, start, end, fixed=(),
                 for eid in candidates:
                     if present>=needed:break
                     row={'employee_id':eid,'date':str(day),'group':staff[eid]['work_type'],'shift_code':'GECE',
-                         'start':night_start,'end':night_end,'source':'auto_night','note':'Gece kotası için otomatik yerleştirme'}
+                         'start':night_start,'end':night_end,'source':'auto_night','night_exit':True,'note':'Gece kotası için otomatik yerleştirme'}
                     night_problems=violations(row,by_employee[eid])
                     if any(not p.startswith('Soft kural:') for p in night_problems):continue
                     plan.append(row);occupied.add((eid,day));by_employee[eid].append(row)
@@ -418,6 +442,7 @@ def generate_plan(employees, demand, rules, group_order, start, end, fixed=(),
             quota=int(boost.get('weekday_0700_fulltime_extra_count',0))
             used=sum(r['date']==str(day) and r.get('group')=='fulltime' and r.get('start')=='07:00' for r in plan)
             for eid in sorted(early_members,key=lambda e:(0 if friday_priority(e,day) else 1,sum((b[1]-b[0]).total_seconds() for r in by_employee[e] if (b:=bounds(r))),e)):
+                if not on_line(eid,day):continue
                 if used>=quota:break
                 if (eid,day) in occupied or (eid,day) in early_off:continue
                 finish=420+duration
@@ -450,6 +475,34 @@ def generate_plan(employees, demand, rules, group_order, start, end, fixed=(),
         if not recover:
             reserved_off[group] = plan_off_days(members,staff,days,df,plan,rules,remaining_load=outstanding_load())
         off_days = reserved_off[group]
+        # Hatta sayılmayan çalışanlar da normal süre, OFF, okul ve dinlenme
+        # kontrollerinden geçer. Destek günü varsa o güne öncelik verilir.
+        if not recover and (rules.get('support_days') or rules.get('call_capacity')):
+            for eid in members:
+                person = staff[eid]
+                for day in sorted(days,key=lambda d:not support(person,d,rules)):
+                    helping = support(person,day,rules)
+                    if on_line(eid,day) or (eid,day) in occupied or ((eid,day) in off_days and not helping):
+                        continue
+                    first = minutes(general.get('weekend_general_start' if day.weekday()>=5 else 'weekday_general_start','08:00'))
+                    for begin in range(first,1440,30):
+                        for length in reversed(durations):
+                            finish = begin+length
+                            if finish > _limit(general.get('global_latest_end','03:00')):
+                                continue
+                            row = dict(employee_id=eid,date=str(day),group=group,shift_code='WORK',
+                                       start=f'{begin//60:02d}:{begin%60:02d}',end=f'{finish//60%24:02d}:{finish%60:02d}',
+                                       source='auto',note='Destek' if helping else 'Çağrı kapasitesi dışında')
+                            problems = violations(row,by_employee[eid])
+                            if any(not x.startswith('Soft kural:') for x in problems):
+                                continue
+                            plan.append(row)
+                            occupied.add((eid,day))
+                            by_employee[eid].append(row)
+                            for problem in problems: issue(row,problem)
+                            break
+                        if (eid,day) in occupied:
+                            break
         if recover and not off_days:
             continue
         recovery_load=outstanding_load() if recover else None
@@ -468,7 +521,7 @@ def generate_plan(employees, demand, rules, group_order, start, end, fixed=(),
                 if not np.any(covered[potential_ix]<required[potential_ix]):break
                 # Reconsider a provisional OFF if the employee still has enough
                 # other days off. Fixed OFF entries are always occupied.
-                if (eid, day) in occupied or ((eid,day) in off_days) != recover:
+                if (eid, day) in occupied or not on_line(eid,day) or ((eid,day) in off_days) != recover:
                     continue
                 if recover and day.weekday() in rule.get('preferred_off_days', []):
                     continue
@@ -551,15 +604,28 @@ def generate_plan(employees, demand, rules, group_order, start, end, fixed=(),
     targets=night_rules.get(night_rules.get('mode','normal'),{}) if night_rules.get('enabled') else {}
     if targets:
         for day in days:
-            assigned=[r for r in plan if r['date']==day.isoformat() and r.get('shift_code')=='GECE']
+            assigned=[r for r in plan if r['date']==day.isoformat() and r.get('shift_code')=='GECE' and not r.get('extra_night')]
             for language,needed in targets.items():
                 if languages is not None and not languages.get(language,True):continue
-                count=sum(staff[r['employee_id']].get('language')==language for r in assigned)
+                count=sum((staff[r['employee_id']].get('language') or 'tr')==language for r in assigned)
                 if count!=int(needed):
                     issue({'date':day.isoformat()},f'Gece {language.upper()}: {needed} gerekli, {count} kesin kayıt var')
     for row in plan:
         row["full_name"] = staff[row["employee_id"]].get("full_name", row["employee_id"])
     df["İhtiyaç"] = required
+    for row in plan:
+        eid = str(row['employee_id'])
+        if support(staff[eid],row['date'],rules):
+            if bounds(row):
+                row['support'] = True
+            elif auto_fill:
+                issue(row,'Destek görevi için uygun vardiya bulunamadı')
+        else:
+            row.pop('support',None)
+        if not on_line(eid,row['date']):
+            row['call_capacity'] = False
+        else:
+            row.pop('call_capacity',None)
     df["Atanan"] = covered
     df["Sayaca Dahil"] = effective
     df["Ham Eksik"] = np.maximum(0, required-covered)

@@ -96,6 +96,9 @@ def render():
     kind=st.segmented_control('Statü',['Yemek','Mola','Koçluk','Cuma'],default='Yemek',key='status_kind') or 'Yemek'
     if kind=='Cuma':
         f=cfg.setdefault('friday',{});f['enabled']=False;f['male_only']=False
+        f['priority_enabled']=st.toggle('Cuma 12:30–14:00 · erkek personelin yemek ve molalarına öncelik ver',
+                                        value=f.get('priority_enabled',False),key='friday_status_priority')
+        st.caption('Mevcut süreler korunur. Uygun yer yoksa haklar vardiyanın diğer saatlerine dağıtılır.')
         st.info('Cuma öğlen ayrı bir süre/statü olarak düşülmez. Seçtiğin gruplarda 12:00–14:00 aralığını kapsayan vardiyalar kadın personele yönlendirilir.')
         cols=st.columns(3);group_rules=f.setdefault('group_rules',{})
         for col,group in zip(cols,['fulltime','akademi','dis_kaynak']):

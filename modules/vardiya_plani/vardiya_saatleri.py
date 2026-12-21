@@ -22,9 +22,10 @@ def _cell_style(value):
 
 def _manual_form(state,result,context):
     from ortak.elle_yerlestirme import prepare_manual
-    people={str(e['employee_id']):e for e in result['staff']}
+    people={str(e['employee_id']):e for e in planner_people(state)}
     from ortak.personel import LANG_LABELS
-    languages=st.multiselect('Yerleştirme dili',sorted({e.get('language') or 'tr' for e in people.values()}),default=sorted({e.get('language') or 'tr' for e in people.values()}),format_func=lambda k:LANG_LABELS.get(k,k),key='manual_language_filter')
+    options=list(dict.fromkeys(['tr','en','ar','training','outbound']+sorted({e.get('language') or 'tr' for e in people.values()})))
+    languages=st.multiselect('Yerleştirme dili',options,default=sorted({e.get('language') or 'tr' for e in result['staff']}),format_func=lambda k:LANG_LABELS.get(k,k),key='manual_language_filter')
     people={i:e for i,e in people.items() if (e.get('language') or 'tr') in languages}
     with st.expander('Elle Vardiya veya İzin Ekle',expanded=True):
         mode=st.radio('Kimlere yazılacak?',['Personel seç','Grup seç'],horizontal=True,key='manual_pick_mode')
@@ -35,6 +36,7 @@ def _manual_form(state,result,context):
         else:
             picked=st.multiselect('Yerleştirilecek personeller',list(people),format_func=lambda eid:f"{people[eid].get('full_name',eid)} · {WORK_LABELS.get(people[eid].get('work_type'),'')}",key='manual_people_v2')
         kind=st.selectbox('Kayıt türü',['WORK','OFF',*LEAVE_LABELS,'GECE','MESAI'],format_func=lambda k:SHIFT_LABELS[k],key='manual_kind_v2')
+        if kind=='GECE':st.caption('Seçtiğin gün gece vardiyasının çıkış sabahıdır.')
         working=kind in {'WORK','GECE','MESAI'}
         timing=st.radio('Saat seçimi',['Kurallardan otomatik başlangıç ve bitiş','Başlangıç ve bitişi seç'],horizontal=True,key='manual_timing') if working else ''
         custom=working and timing=='Başlangıç ve bitişi seç'
@@ -114,11 +116,19 @@ def render():
     coverage_summary(result)
     if not render_guard(state):return
     _manual_form(state,result,context)
-    _edit_controls(state,result)
+    # Dil planının sayacını değiştirmeden kapsam dışı manuel kayıtları da takvimde göster.
+    present={str(p['employee_id']) for p in result['staff']}
+    extra=[r for r in state.get('draft_shift_plan',[]) if r.get('source') in {'manual','manual_single','manual_template'}
+           and str(r['employee_id']) not in present and str(context['start'])<=str(r['date'])<=str(context['end'])]
+    names={str(p['employee_id']):p for p in planner_people(state)}
+    extra_ids={str(r['employee_id']) for r in extra}
+    display=dict(result,staff=result['staff']+[p for eid,p in names.items() if eid in extra_ids],
+                 source_rows=result['source_rows']+[dict(r,full_name=names[str(r['employee_id'])]['full_name']) for r in extra if str(r['employee_id']) in names])
+    _edit_controls(state,display)
     def show_calendar():
         st.markdown('### Seçili Dönem Takvimi')
         query=st.text_input('Takvimde personel ara',key='shift_calendar_search')
-        grid=calendar_grid(result,context)
+        grid=calendar_grid(display,context)
         if query:grid=grid[grid.Personel.str.contains(query,case=False,regex=False)]
         dates=[c for c in grid if c not in {'Personel','Sicil no','Kullanıcı adı'}]
         st.dataframe(grid.style.map(_cell_style,subset=dates),hide_index=True,use_container_width=True,height=570)
