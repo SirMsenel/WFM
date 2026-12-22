@@ -13,6 +13,7 @@ import pandas as pd
 from ortak.personel_esleme import key as normalized_key, staff_record, text
 
 
+MANUAL_PENDING_NOTE = "Elle vardiya bekleniyor"
 NON_WORK = {"TASINMA_IZNI", "OFF", "YILLIK_IZIN", "EVLILIK_IZNI", "MAZERET_IZNI", "RAPOR", "UCRETSIZ_IZIN", "DOGUM_IZNI", "SINAV", "DERS", "BAYRAM"}
 
 
@@ -229,7 +230,7 @@ def generate_plan(employees, demand, rules, group_order, start, end, fixed=(),
         friday=friday_rule(group)
         if day.weekday()==4 and friday.get('avoid_male_midday') and staff[eid].get('gender')=='Erkek' and interval[0]<datetime.combine(day,time(14)) and datetime.combine(day,time(12))<interval[1]:problems.append(('' if friday.get('hard') else 'Soft kural: ')+'Cuma 12:00–14:00 erkek personel kısıtı')
         if any(_overlap(interval, block) for block in unavailable.get(eid, [])):
-            problems.append("Ders/sınav veya uygun olmama kaydıyla çakışıyor")
+            problems.append("Ders/sınav, ulaşım veya yurt giriş saati kısıtıyla çakışıyor")
         week = day.isocalendar()[:2]
         working_days = {date.fromisoformat(str(r["date"])[:10]) for r in prior if bounds(r)}
         max_days = int(rule.get("max_days_per_week", rule.get("max_days_per_week_default", 7)))
@@ -483,6 +484,15 @@ def generate_plan(employees, demand, rules, group_order, start, end, fixed=(),
                 for day in sorted(days,key=lambda d:not support(person,d,rules)):
                     helping = support(person,day,rules)
                     if on_line(eid,day) or (eid,day) in occupied or ((eid,day) in off_days and not helping):
+                        continue
+                    if not helping:
+                        # Çağrı kapasitesinden hariç tutulan personelin çalışma günü
+                        # otomatik yazılmaz; planlayıcı Vardiya Saatleri'nden elle girer.
+                        # Gün, elle kayıt gelene kadar yayını engelleyen bekleyen iştir.
+                        plan.append(dict(employee_id=eid,date=str(day),group=group,shift_code='OFF',start=None,end=None,
+                                         source='auto',note=MANUAL_PENDING_NOTE,manual_required=True))
+                        occupied.add((eid,day))
+                        issue(plan[-1],'Çağrı kapasitesinden hariç tutulan personel: elle vardiya bekleniyor')
                         continue
                     first = minutes(general.get('weekend_general_start' if day.weekday()>=5 else 'weekday_general_start','08:00'))
                     for begin in range(first,1440,30):

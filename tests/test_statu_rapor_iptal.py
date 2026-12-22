@@ -5,7 +5,8 @@ from concurrent.futures import ThreadPoolExecutor
 import pandas as pd
 from test_phase7 import Base
 from test_planning import row,emp,DAY,demand
-from ortak.statuler import defaults,meal_plan
+from ortak.statuler import meal_plan
+from statu_sabitleri import legacy_defaults as defaults
 from ortak.statu_kapasite_raporu import fulfillment,slot_capacity,person_headcounts,capacity_visible,capacity_openings,entitlement_snapshot,published_entitlements,associate_items
 from ortak.calisma_alani_deposu import connect,dumps,loads,save_keys
 from ortak.statu_iptalleri import init,cancel_targets,events,targets

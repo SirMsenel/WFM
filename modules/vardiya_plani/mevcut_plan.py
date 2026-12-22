@@ -25,7 +25,9 @@ def render(profile=None):
     profile = profile or st.session_state.get("profile") or {}
     token = st.session_state.get("auth_token")
 
-    part=st.segmented_control('Mevcut plan bölümü',['Personel Özeti','Mesai Kuralları','Statü Kuralları'],default='Personel Özeti',key='nav_current_plan_v2',label_visibility='collapsed')
+    # Alt bölüm seçici, ekran bölümleriyle aynı görünür (ortak/tema.py: _section_tabs).
+    with st.container(key='nav_current_plan_section_tabs'):
+        part=st.segmented_control('Mevcut plan bölümü',['Personel Özeti','Mesai Kuralları','Yıllık İzin Kuralları','Statü Kuralları'],default='Personel Özeti',key='nav_current_plan_v2',label_visibility='collapsed')
     if part=='Personel Özeti':
         from ortak.personel import get_people,personnel_summary
         from ortak.personel_grafikleri import render_summary
@@ -36,6 +38,9 @@ def render(profile=None):
         from ortak.calisma_sureleri_ekrani import render_hours_summary
         render_hours_summary(st.session_state,callable_people)
 
+    if part=='Yıllık İzin Kuralları':
+        from modules.yillik_izin_kurallari import render
+        render()
     if part=='Statü Kuralları':
         from modules.statu_kurallari import render
         render()

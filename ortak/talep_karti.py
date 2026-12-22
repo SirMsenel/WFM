@@ -47,8 +47,8 @@ def changes(req):
 
 def _cell(title,sub):
     """Talep edilen vardiyanın tek günlük hücresi."""
-    return (f'<div style="font-size:15px;font-weight:650;color:#0f5c51">{escape(title)}</div>'
-            f'<div style="font-size:12px;color:#6b8798;margin-top:2px">{escape(sub)}</div>')
+    return (f'<div style="font-size:var(--wfm-fs-lg);font-weight:650;color:#0f5c51">{escape(title)}</div>'
+            f'<div style="font-size:var(--wfm-fs-sm);color:#6b8798;margin-top:2px">{escape(sub)}</div>')
 
 
 def html(state,req):
@@ -59,8 +59,8 @@ def html(state,req):
     names={str(req.get('employee_id')):req.get('created_by_name') or req.get('created_by','')}
     names.update({str(t.get('employee_id')):t.get('full_name','') for t in req.get('targets',[])})
     accent='#16786a';line='#e3ebf0'
-    grid='display:grid;grid-template-columns:minmax(150px,1fr) 84px 1.4fr'
-    head=lambda text,extra='':f'<div style="padding:8px 14px;font-size:12px;font-weight:700;color:#6b8798;{extra}">{text}</div>'
+    grid='display:grid;grid-template-columns:minmax(0,1fr) 7.5rem minmax(0,1.4fr)'
+    head=lambda text,extra='':f'<div style="padding:8px 14px;font-size:var(--wfm-fs-sm);font-weight:700;color:#6b8798;{extra}">{text}</div>'
     body=[f'<div style="{grid};border-bottom:1px solid {line}">'+head('Personel')+head('Tarih')
           +head('Talep edilen vardiya',f'background:#e9f6f2;color:{accent}')+'</div>']
     total=0
@@ -69,23 +69,23 @@ def html(state,req):
         role='Talep eden' if eid==str(req.get('employee_id')) else 'Karşı taraf'
         border='' if index==len(groups)-1 else f'border-bottom:1px solid {line};'
         person=(f'<div style="grid-row:span {len(days)};padding:12px 14px;display:flex;flex-direction:column;justify-content:center;border-right:1px solid {line}">'
-                f'<div style="font-weight:700;color:#203b4b;font-size:15px">{escape(name)}</div>'
-                f'<div style="font-size:12px;color:#5d56a8;margin-top:3px">{role}</div></div>')
+                f'<div style="font-weight:700;color:#203b4b;font-size:var(--wfm-fs-lg)">{escape(name)}</div>'
+                f'<div style="font-size:var(--wfm-fs-sm);color:#5d56a8;margin-top:3px">{role}</div></div>')
         cells=[person]
         for n,(day,after) in enumerate(days):
             stamp=pd.Timestamp(day);total+=1
             sep='' if n==len(days)-1 else f'border-bottom:1px dashed {line};'
             pad='padding:10px 14px;'+sep
-            cells.append(f'<div style="{pad}"><div style="font-size:15px;font-weight:700;color:#203b4b">{stamp:%d.%m}</div><div style="font-size:12px;color:#6b8798">{DAYS[stamp.weekday()]}</div></div>')
+            cells.append(f'<div style="{pad}"><div style="font-size:var(--wfm-fs-lg);font-weight:700;color:#203b4b">{stamp:%d.%m}</div><div style="font-size:var(--wfm-fs-sm);color:#6b8798">{DAYS[stamp.weekday()]}</div></div>')
             cells.append(f'<div style="{pad}background:#e9f6f2">'+_cell(*label(after))+'</div>')
         body.append(f'<div style="{grid};{border}">'+''.join(cells)+'</div>')
     extra=''
     if req.get('start_date') and not (req.get('resolved_assignments') or req.get('proposed_assignments')):
         shown=sum(len(d) for _,d in groups);count=len(pd.date_range(req['start_date'],req.get('end_date') or req['start_date']))
-        if count>shown:extra=f'<div style="padding:8px 14px;font-size:12px;color:#6b8798;border-top:1px solid {line}">İlk {shown} gün gösteriliyor; talep toplam {count} gün.</div>'
+        if count>shown:extra=f'<div style="padding:8px 14px;font-size:var(--wfm-fs-sm);color:#6b8798;border-top:1px solid {line}">İlk {shown} gün gösteriliyor; talep toplam {count} gün.</div>'
     title='Onaylanan vardiya' if req.get('resolved_assignments') else 'Talep edilen vardiya'
     summary=f'{len(groups)} kişi · {total} gün'
     return (f'<div style="border:1px solid #dce6ed;border-top:4px solid {accent};border-radius:16px;background:#f9fbfd;overflow:hidden;margin:10px 0 6px">'
             f'<div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px;padding:14px 15px 10px">'
-            f'<div style="color:{accent};font-weight:700;font-size:13px">{title}</div><div style="font-size:12px;color:#6b8798">{summary}</div></div>'
+            f'<div style="color:{accent};font-weight:700;font-size:var(--wfm-fs-md)">{title}</div><div style="font-size:var(--wfm-fs-sm);color:#6b8798">{summary}</div></div>'
             f'<div style="background:#fff;border-top:1px solid {line}">{"".join(body)}{extra}</div></div>')

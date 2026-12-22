@@ -129,10 +129,10 @@ class AdditionalIntegrationTests(Base):
   self.s['employees_cache'][0]['work_type']='akademi';self.s['acad_schedules']={'u1':{'2026-Güz':{'Saat':['08:00-12:00'],'Pazartesi':['Ders']}}};self.s['academic_transport']={'u1':{'travel':False,'dorm':True,'dorm_hours':.5}};blocks=collect_inputs(self.s)[3]['1'];self.assertTrue(any(b==pd.Timestamp(DAY)+pd.Timedelta(hours=12,minutes=30) for a,b in blocks))
  def test_dorm_curfew_blocks_work_after_selected_time(self):
   from modules.vardiya_plani.planlama_verileri import collect_inputs
-  self.s['employees_cache'][0]['work_type']='akademi';self.s['academic_transport']={'u1':{'dorm':True,'dorm_hours':1,'dorm_curfew':'22:30'}};blocks=collect_inputs(self.s)[3]['1'];day=pd.Timestamp(DAY);self.assertIn((day+pd.Timedelta(hours=22,minutes=30),day+pd.Timedelta(days=1,hours=6)),blocks)
+  self.s['employees_cache'][0]['work_type']='akademi';self.s['academic_transport']={'u1':{'dorm':True,'dorm_hours':1,'dorm_curfew':'22:30'}};blocks=collect_inputs(self.s)[3]['1'];day=pd.Timestamp(DAY);self.assertIn((day+pd.Timedelta(hours=21,minutes=30),day+pd.Timedelta(days=1,hours=6)),blocks)  # 22:30 giriş − 1 saat yurt yolu
  def test_dorm_curfew_after_midnight_counts_as_next_day(self):
   from modules.vardiya_plani.planlama_verileri import collect_inputs
-  self.s['employees_cache'][0]['work_type']='akademi';self.s['academic_transport']={'u1':{'dorm':True,'dorm_hours':1,'dorm_curfew':'01:00'}};blocks=collect_inputs(self.s)[3]['1'];day=pd.Timestamp(DAY);self.assertIn((day+pd.Timedelta(days=1,hours=1),day+pd.Timedelta(days=1,hours=6)),blocks)
+  self.s['employees_cache'][0]['work_type']='akademi';self.s['academic_transport']={'u1':{'dorm':True,'dorm_hours':1,'dorm_curfew':'01:00'}};blocks=collect_inputs(self.s)[3]['1'];day=pd.Timestamp(DAY);self.assertIn((day+pd.Timedelta(days=1),day+pd.Timedelta(days=1,hours=6)),blocks)  # 01:00 giriş − 1 saat yol
  def test_dorm_curfew_ignored_when_dorm_flag_off(self):
   from modules.vardiya_plani.planlama_verileri import collect_inputs
   self.s['employees_cache'][0]['work_type']='akademi';self.s['academic_transport']={'u1':{'dorm':False,'dorm_curfew':'22:30'}};blocks=collect_inputs(self.s)[3].get('1',[]);self.assertFalse(blocks)

@@ -188,6 +188,14 @@ def _prepare_request(state, payload, attachment=None, target=None):
         general = (state.get("shift_rules") or {}).get("general", {})
         request.update(overtime_start=general.get("night_window_start", "00:00"),
                        overtime_end=general.get("night_window_end", "08:00"))
+    if typ == "Yıllık İzin Talebi":
+        from ortak.yillik_izin import request_problem
+        # Kıdem için kayıtlı personel bilgisi gerekir; oturumdaki listeye yalnızca bakılır, yeniden yüklenmez.
+        known = next((p for p in state.get("personnel_cache") or [] if str(p.get("employee_id")) == str(subject.get("employee_id"))), {})
+        person = {**known, **{k: v for k, v in subject.items() if v not in (None, "")}}
+        problem = request_problem(state, person, request["start_date"], request["end_date"])
+        if problem:
+            raise ValueError(problem)
     if typ == "Ücretsiz İzin Talebi" and str(subject.get("work_type") or "").lower() == "akademi":
         raise ValueError("Akademi personeli ücretsiz izin talep edemez.")
     if typ == "Vardiya Talebi":

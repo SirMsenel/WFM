@@ -40,6 +40,9 @@ def publish_plan(state,result,approval_ticket=None):
     from ortak.statu_kapasite_raporu import empty_foreign_slots
     empty=empty_foreign_slots(result)
     if empty:raise ValueError(f"Yabancı dil planında ihtiyaç olan {len(empty)} dilimde hat boş. İlk dilim {empty[0]:%d.%m %H:%M}.")
+    from ortak.vardiya_kosullari import manual_pending
+    pending=manual_pending(result.get('plan',[]))
+    if pending:raise ValueError(f"Çağrı kapasitesinden hariç tutulan {len({str(r['employee_id']) for r in pending})} personelin {len(pending)} gününe elle vardiya girilmedi. Vardiya Saatleri ekranından vardiya veya OFF girip taslağı yeniden oluşturun.")
     from ortak.statu_haklari import assert_complete
     assert_complete(state,result)
     gated=state.get("shift_rules",{}).get("publication_approvals",{}).get("enabled",False)

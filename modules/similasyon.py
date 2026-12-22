@@ -13,9 +13,9 @@ OCC_COLOR='#c18e44'
 STATUS_KINDS={'Yemek':'#0b87a0','Mola':'#8a55d4','Koçluk':'#c18e44','Sistemsel sorun':'#5a9a1e'}
 INK='#24485a'
 MUTED='#6b808b'
-MATRIX_CSS='''<style>.simx{width:100%;border-collapse:separate;border-spacing:6px;font-size:13px}.simx th{color:#6b808b;font-weight:650;text-align:center;padding:6px}
+MATRIX_CSS='''<style>.simx{width:100%;border-collapse:separate;border-spacing:6px;font-size:var(--wfm-fs-md)}.simx th{color:#6b808b;font-weight:650;text-align:center;padding:6px}
 .simx tbody th{text-align:left;color:#24485a;white-space:nowrap}.simx tr.mid th{color:#0b87a0}.simx td{border-radius:10px;padding:10px;text-align:center}
-.simx td b{font-size:18px;display:block}.simx td span{font-size:11.5px}.simx td.peak{background:#f4f9fb;color:#24485a;font-weight:700}</style>'''
+.simx td b{font-size:var(--wfm-fs-xl);display:block}.simx td span{font-size:var(--wfm-fs-xs)}.simx td.peak{background:#f4f9fb;color:#24485a;font-weight:700}</style>'''
 
 
 def inverse_erlang(agents,aht=300,target=.8,seconds=20,occupancy=.85):
@@ -27,8 +27,8 @@ def _num(value):return f'{value:,.0f}'.replace(',','.')
 
 
 def _title(text,note=''):
-    st.markdown(f'<div style="margin:18px 0 4px;padding-left:11px;border-left:4px solid #8cc7cf"><div style="font-size:17px;font-weight:750;color:{INK}">{escape(text)}</div>'
-                +(f'<div style="font-size:12.5px;color:{MUTED};margin-top:3px">{escape(note)}</div>' if note else '')+'</div>',unsafe_allow_html=True)
+    from ortak.tema import section_title
+    section_title(text,note or None)
 
 
 def _sources(state):
@@ -112,7 +112,7 @@ def _history(state):
     with st.container(border=True):
         a,b=st.columns([1.3,2],vertical_alignment='bottom')
         picked=a.date_input('İncelenecek dönem',value=(max(first,(pd.Timestamp(last)-pd.Timedelta(days=29)).date()),last),min_value=first,max_value=last,format='DD.MM.YYYY',key='sim_history_range')
-        b.markdown(f'<div style="font-size:12.5px;color:{MUTED};padding-bottom:10px">Grafikler, statü dağılımı ve günlük liste bu döneme göre hesaplanır. Çağrı verisi {first:%d.%m.%Y} – {last:%d.%m.%Y} arasında; 62 günden uzun dönemlerde grafikler aylık toplanır.</div>',unsafe_allow_html=True)
+        b.markdown(f'<div style="font-size:var(--wfm-fs-sm);color:{MUTED};padding-bottom:10px">Grafikler, statü dağılımı ve günlük liste bu döneme göre hesaplanır. Çağrı verisi {first:%d.%m.%Y} – {last:%d.%m.%Y} arasında; 62 günden uzun dönemlerde grafikler aylık toplanır.</div>',unsafe_allow_html=True)
     if not isinstance(picked,(tuple,list)) or len(picked)!=2:st.info('Dönemin bitiş tarihini de seçin.');return
     start,end=picked
     daily=daily_frame(calls,interval,history_rows(state,str(start),str(end)),people,start,end)
@@ -152,7 +152,7 @@ def _assumptions(state):
 
 def _chips(items):
     st.markdown('<div style="display:flex;flex-wrap:wrap;gap:8px;margin:6px 0">'+''.join(
-        f'<span style="background:#f4f9fb;border:1px solid #dbe9ef;border-radius:10px;padding:7px 12px;font-size:12.5px;color:{MUTED}">{escape(label)} <b style="color:{INK};margin-left:6px">{escape(value)}</b></span>' for label,value in items)+'</div>',unsafe_allow_html=True)
+        f'<span style="background:#f4f9fb;border:1px solid #dbe9ef;border-radius:10px;padding:7px 12px;font-size:var(--wfm-fs-sm);color:{MUTED}">{escape(label)} <b style="color:{INK};margin-left:6px">{escape(value)}</b></span>' for label,value in items)+'</div>',unsafe_allow_html=True)
 
 
 def _parameters(state):
@@ -180,7 +180,7 @@ def _parameters(state):
                                              'Aylık çalışma günü':st.column_config.NumberColumn('Kişi başı aylık çalışma günü',min_value=1.,max_value=31.,step=.5,format='%.1f')})
         a,b=st.columns(2,vertical_alignment='bottom')
         attrition=a.number_input('Aylık beklenen istifa oranı (%)',0.,50.,float(saved.get('attrition',round(base['attrition'],2))),.1,key='sim_p_attrition')
-        b.markdown(f'<div style="padding-bottom:10px;font-size:13px;color:{MUTED}">Toplam mevcut personel <b style="color:{INK}">{int(edited["Mevcut personel"].sum())}</b></div>',unsafe_allow_html=True)
+        b.markdown(f'<div style="padding-bottom:10px;font-size:var(--wfm-fs-md);color:{MUTED}">Toplam mevcut personel <b style="color:{INK}">{int(edited["Mevcut personel"].sum())}</b></div>',unsafe_allow_html=True)
     _title('Servis hedefleri','Hedefleri sen belirlersin; AHT ve shrinkage geçmişten önerilir.')
     with st.container(border=True):
         a,b,c,d=st.columns(4)
@@ -247,7 +247,7 @@ def _action_page(state):
     for offset in range(0,len(items),3):
         for col,item in zip(st.columns(3),items[offset:offset+3]):
             color=colors.get(item.get('status'),'#65768a')
-            col.markdown(f'<div style="min-height:150px;padding:16px;border-radius:16px;border-left:5px solid {color};background:{color}0e"><small style="color:{color}">{escape(item.get("status","—").upper())}</small><h4>{escape(item.get("kind","Aksiyon"))}</h4><b>{escape(item.get("month","—"))}</b><p style="font-size:12px">{escape(item.get("reason",""))}</p></div>',unsafe_allow_html=True)
+            col.markdown(f'<div style="min-height:150px;padding:16px;border-radius:16px;border-left:5px solid {color};background:{color}0e"><small style="color:{color}">{escape(item.get("status","—").upper())}</small><h4>{escape(item.get("kind","Aksiyon"))}</h4><b>{escape(item.get("month","—"))}</b><p style="font-size:var(--wfm-fs-sm)">{escape(item.get("reason",""))}</p></div>',unsafe_allow_html=True)
 
 
 def render():

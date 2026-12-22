@@ -226,8 +226,39 @@ class CurrentRosterRegressionTests(unittest.TestCase):
         from test_planning import rules
         at=AppTest.from_string('from modules.statu_kurallari import render\nrender()',default_timeout=30)
         at.session_state['status_rules']=dict(defaults(),enabled=True);at.session_state['shift_rules']=rules();at.run()
-        at.segmented_control(key='status_kind').set_value('Mola').run();at.selectbox(key='break_total_fulltime_1').set_value(20).run()
-        self.assertFalse(at.exception);self.assertEqual(at.selectbox(key='break_total_fulltime_1').value,20);self.assertEqual(at.session_state['_break_rule_rows_fulltime'][0]['minutes'],20)
+        at.segmented_control(key='status_kind').set_value('Mola').run();at.selectbox(key='break_total_fulltime_1').set_value(25).run()
+        self.assertFalse(at.exception);self.assertEqual(at.selectbox(key='break_total_fulltime_1').value,25);self.assertEqual(at.session_state['_break_rows_fulltime'][0]['minutes'],25)
+        # Diğer grupların aynı satırı değişmez; aralıklar bitişik kalır.
+        self.assertEqual(at.session_state['_break_rows_akademi'][0]['minutes'],20)
+        self.assertEqual([r['max_hours'] for r in at.session_state['_break_rows_fulltime']],[3,5,7,9,24])
+
+    def test_break_rows_per_group_delete_add_and_save(self):
+        from streamlit.testing.v1 import AppTest
+        from ortak.statuler import defaults
+        from test_planning import rules
+        at=AppTest.from_string('from modules.statu_kurallari import render\nrender()',default_timeout=30)
+        at.session_state['status_rules']=dict(defaults(),enabled=True);at.session_state['shift_rules']=rules();at.run()
+        at.segmented_control(key='status_kind').set_value('Mola').run()
+        at.button(key='break_delete_akademi_5').click().run()
+        self.assertFalse(at.exception);self.assertEqual([r['max_hours'] for r in at.session_state['_break_rows_akademi']],[3,5,7,9])
+        self.assertTrue(any('9 saatten uzun' in w.value for w in at.warning))
+        at.button(key='break_add_akademi').click().run()
+        added=at.session_state['_break_rows_akademi'][-1]
+        # Yeni satır öncekinin üst sınırından başlar; 9 dahil olduğu için yeni alt sınır dahil değildir.
+        self.assertEqual((added['min_hours'],added['min_inclusive'],added['max_hours'],added['max_inclusive']),(9,False,24,True))
+        self.assertFalse(at.warning)
+        # Grupların aralıkları birbirinden bağımsızdır.
+        self.assertEqual([r['max_hours'] for r in at.session_state['_break_rows_fulltime']],[3,5,7,9,24])
+        # 7 saat iki satırda birden dahil olursa çakışma uyarısı çıkar ve kaydedilmez.
+        at.selectbox(key='break_upper_akademi_3_7_0').set_value((7.,True)).run()
+        self.assertTrue(any('çakışıyor' in w.value for w in at.warning))
+        at.button(key='status_save').click().run()
+        self.assertIn('çakışıyor',' '.join(w.value for w in at.warning))
+        at.selectbox(key='break_upper_akademi_3_7_1').set_value((7.,False)).run()
+        at.button(key='status_save').click().run()
+        saved=at.session_state['status_rules']['groups']
+        self.assertEqual([(r['min_hours'],r['min_inclusive'],r['max_hours'],r['max_inclusive']) for r in saved['akademi']['break_rules']],
+                         [(0,True,3,False),(3,True,5,True),(5,False,7,False),(7,True,9,True),(9,False,24,True)])
 
     def test_unapplied_simulated_request_is_rejected_when_period_is_published(self):
         from ortak.talep_simulasyonu import finalize_in_memory

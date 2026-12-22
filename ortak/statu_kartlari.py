@@ -8,7 +8,7 @@ def render_status_cards(items):
     for offset in range(0,len(items),4):
         for col,r in zip(st.columns(4),items[offset:offset+4]):
             color={'Yemek':'#258f94','Mola':'#7c69b0','Koçluk':'#c18e44','Cuma':'#b46b8a'}.get(r['kind'],'#66869c');a,b=pd.Timestamp(r['start']),pd.Timestamp(r['end']);minutes=(b-a).total_seconds()/60
-            col.markdown(f'<div style="border:1px solid {color}44;background:linear-gradient(130deg,{color}12,#fff);border-radius:14px;padding:12px;margin:4px 0;min-height:92px;color:{color}"><b style="font-size:13px">{escape(r["kind"])}</b><div style="font-size:18px;font-weight:750;margin:6px 0">{a:%H:%M} → {b:%H:%M}</div><small>{a:%d.%m} · {minutes:.0f} dk</small></div>',unsafe_allow_html=True)
+            col.markdown(f'<div style="border:1px solid {color}44;background:linear-gradient(130deg,{color}12,#fff);border-radius:14px;padding:12px;margin:4px 0;min-height:92px;color:{color}"><b style="font-size:var(--wfm-fs-md)">{escape(r["kind"])}</b><div style="font-size:var(--wfm-fs-xl);font-weight:750;margin:6px 0">{a:%H:%M} → {b:%H:%M}</div><small>{a:%d.%m} · {minutes:.0f} dk</small></div>',unsafe_allow_html=True)
 
 
 def render_status_panel(items):
@@ -17,7 +17,7 @@ def render_status_panel(items):
         st.info('Bugün için planlı statü yok.');return
     for r in sorted(items,key=lambda value:value['start']):
         color={'Yemek':'#258f94','Mola':'#7c69b0','Koçluk':'#c18e44','Cuma':'#b46b8a'}.get(r['kind'],'#66869c');a,b=pd.Timestamp(r['start']),pd.Timestamp(r['end']);minutes=(b-a).total_seconds()/60
-        st.markdown(f'<div style="display:grid;grid-template-columns:1fr auto;gap:5px 10px;align-items:center;border:1px solid {color}35;border-left:4px solid {color};background:{color}0d;border-radius:12px;padding:10px 12px;margin:7px 0"><b style="font-size:13px;color:{color}">{escape(r["kind"])}</b><strong style="font-size:14px">{a:%H:%M}–{b:%H:%M}</strong><small style="color:#70818b">{a:%d.%m.%Y}</small><small style="color:{color}">{minutes:.0f} dk</small></div>',unsafe_allow_html=True)
+        st.markdown(f'<div style="display:grid;grid-template-columns:1fr auto;gap:5px 10px;align-items:center;border:1px solid {color}35;border-left:4px solid {color};background:{color}0d;border-radius:12px;padding:10px 12px;margin:7px 0"><b style="font-size:var(--wfm-fs-md);color:{color}">{escape(r["kind"])}</b><strong style="font-size:var(--wfm-fs-base)">{a:%H:%M}–{b:%H:%M}</strong><small style="color:#70818b">{a:%d.%m.%Y}</small><small style="color:{color}">{minutes:.0f} dk</small></div>',unsafe_allow_html=True)
 
 
 def status_chips_html(items):
@@ -26,8 +26,8 @@ def status_chips_html(items):
     for r in sorted(items,key=lambda value:value['start']):
         color={'Yemek':'#258f94','Mola':'#7c69b0','Koçluk':'#c18e44','Cuma':'#b46b8a'}.get(r['kind'],'#66869c');a,b=pd.Timestamp(r['start']),pd.Timestamp(r['end'])
         cells.append(f'<div style="padding:9px 12px;border-radius:12px;background:{color}0d;border:1px solid {color}26">'
-                     f'<div style="display:flex;justify-content:space-between;align-items:center;font-size:12px"><span style="color:{color};font-weight:700"><i style="display:inline-block;width:7px;height:7px;border-radius:50%;background:{color};margin-right:6px;vertical-align:1px"></i>{escape(r["kind"])}</span><span style="color:#6b808b">{(b-a).total_seconds()/60:.0f} dk</span></div>'
-                     f'<div style="font-size:15px;font-weight:700;color:#24485a;margin-top:3px">{a:%H:%M} – {b:%H:%M}</div></div>')
+                     f'<div style="display:flex;justify-content:space-between;align-items:center;font-size:var(--wfm-fs-sm)"><span style="color:{color};font-weight:700"><i style="display:inline-block;width:7px;height:7px;border-radius:50%;background:{color};margin-right:6px;vertical-align:1px"></i>{escape(r["kind"])}</span><span style="color:#6b808b">{(b-a).total_seconds()/60:.0f} dk</span></div>'
+                     f'<div style="font-size:var(--wfm-fs-lg);font-weight:700;color:#24485a;margin-top:3px">{a:%H:%M} – {b:%H:%M}</div></div>')
     return '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px">'+''.join(cells)+'</div>'
 
 
@@ -57,7 +57,7 @@ def compact_status_html(items,label=''):
         a,b=pd.Timestamp(item['start']),pd.Timestamp(item['end']);color={'Yemek':'#258f94','Mola':'#7c69b0','Koçluk':'#b17c2c','Cuma':'#ad658a'}.get(item['kind'],'#66869c');minutes=(b-a).total_seconds()/60
         clock=f'{a:%H:%M}–{b:%H:%M}'
         if str(item.get('date') or a.date())!=str(a.date()):clock=f'{a:%d.%m} '+clock
-        parts.append(f'<div class="tracking-status-mini" style="margin-top:5px;padding:7px 8px;border-radius:8px;border-left:3px solid {color};background:{color}13;color:{color};text-align:left;white-space:normal;line-height:1.4;font-size:11px"><b>{escape(item["kind"])}</b><span style="float:right;margin-left:5px">{minutes:.0f} dk</span><div style="white-space:nowrap">{escape(clock)}</div></div>')
+        parts.append(f'<div class="tracking-status-mini" style="margin-top:5px;padding:7px 8px;border-radius:8px;border-left:3px solid {color};background:{color}13;color:{color};text-align:left;white-space:normal;line-height:1.4;font-size:var(--wfm-fs-xs)"><b>{escape(item["kind"])}</b><span style="float:right;margin-left:5px">{minutes:.0f} dk</span><div style="white-space:nowrap">{escape(clock)}</div></div>')
     return ''.join(parts)
 
 
@@ -103,20 +103,20 @@ def render_shift_timeline(row,items,shift_labels=None):
     for t in pd.date_range(first,b,freq='h'):
         pos=100*(t-a).total_seconds()/(b-a).total_seconds()
         align='translateX(0)' if pos<3 else 'translateX(-100%)' if pos>97 else 'translateX(-50%)'
-        ticks+=f'<div style="position:absolute;left:{pos:.3f}%;top:0;height:6px;border-left:1px solid #b5c6ce"></div><span style="position:absolute;left:{pos:.3f}%;top:8px;transform:{align};font-size:10.5px;color:#6f838d">{t:%H:%M}</span>'
+        ticks+=f'<div style="position:absolute;left:{pos:.3f}%;top:0;height:6px;border-left:1px solid #b5c6ce"></div><span style="position:absolute;left:{pos:.3f}%;top:8px;transform:{align};font-size:var(--wfm-fs-2xs);color:#6f838d">{t:%H:%M}</span>'
     used={}
     for p in parts:used[p['kind']]=used.get(p['kind'],0)+(p['end']-p['start']).total_seconds()/60
     work=hours*60-sum(used.values())
     legend=f'<span style="display:inline-flex;align-items:center;gap:6px"><i style="width:12px;height:12px;border-radius:3px;background:{WORK_COLOR};display:inline-block"></i>Çalışma <b>{work:.0f} dk</b></span>'
     legend+=''.join(f'<span style="display:inline-flex;align-items:center;gap:6px"><i style="width:12px;height:12px;border-radius:3px;background:{STATUS_COLORS.get(k,"#66869c")};display:inline-block"></i>{escape(k)} <b>{m:.0f} dk</b></span>' for k,m in used.items())
     st.markdown(f'''<div style="margin:10px 0 6px;padding:14px 18px 12px;border:1px solid #dce7ec;border-radius:16px;background:#fbfdfe">
-<div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:10px;color:#2f5464"><b style="font-size:14px">Mesai Planlayıcı</b><span style="font-size:13px"><b>{a:%H:%M} – {b:%H:%M}</b> · {hours:g} saat</span></div>
+<div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:10px;color:#2f5464"><b style="font-size:var(--wfm-fs-base)">Mesai Planlayıcı</b><span style="font-size:var(--wfm-fs-md)"><b>{a:%H:%M} – {b:%H:%M}</b> · {hours:g} saat</span></div>
 <style>.wfm-slot{{position:absolute;top:0;bottom:0;cursor:default}}.wfm-slot::before{{content:"";position:absolute;top:-4px;bottom:-4px;left:-4px;right:-4px}}.wfm-slot:hover{{filter:brightness(1.12);box-shadow:0 0 0 2px #ffffff,0 0 0 3px #24485a33}}
-.wfm-tip{{visibility:hidden;opacity:0;position:absolute;bottom:calc(100% + 8px);white-space:nowrap;background:#24485a;color:#fff;font-size:12px;padding:6px 10px;border-radius:8px;box-shadow:0 6px 18px #24485a33;transition:opacity .12s;z-index:5;pointer-events:none}}
+.wfm-tip{{visibility:hidden;opacity:0;position:absolute;bottom:calc(100% + 8px);white-space:nowrap;background:#24485a;color:#fff;font-size:var(--wfm-fs-sm);padding:6px 10px;border-radius:8px;box-shadow:0 6px 18px #24485a33;transition:opacity .12s;z-index:5;pointer-events:none}}
 .wfm-tip small{{margin-left:8px;opacity:.75}}.wfm-slot:hover .wfm-tip{{visibility:visible;opacity:1}}</style>
 <div style="position:relative;height:26px;border-radius:7px;background:{WORK_COLOR}">{blocks}</div>
 <div style="position:relative;height:24px;margin-top:2px">{ticks}</div>
-<div style="display:flex;flex-wrap:wrap;gap:8px 18px;font-size:12px;color:#4d6875;margin-top:2px">{legend}</div></div>''',unsafe_allow_html=True)
+<div style="display:flex;flex-wrap:wrap;gap:8px 18px;font-size:var(--wfm-fs-sm);color:#4d6875;margin-top:2px">{legend}</div></div>''',unsafe_allow_html=True)
 
 
 def render_person_day_timeline(state,eid,day,roster_rows):

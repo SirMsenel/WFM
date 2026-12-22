@@ -7,6 +7,8 @@ import streamlit as st
 st.set_page_config(page_title="WFM", layout="wide")
 from ortak.arayuz_tasarimi import apply_tr_locale
 apply_tr_locale()
+from ortak.tema import base_css
+st.markdown(base_css(),unsafe_allow_html=True)
 
 # ---------------- Login Screen ----------------
 from modules.kimlik.giris_ekrani import require_login
@@ -155,7 +157,7 @@ st.markdown("""
         align-items: center;
         justify-content: center;
         color: #111827;
-        font-size: 20px;
+        font-size: var(--wfm-fs-2xl);
         font-weight: 700;
     }
 
@@ -166,14 +168,14 @@ st.markdown("""
 
     .sidebar-user-name {
         color: #111827;
-        font-size: 16px;
+        font-size: var(--wfm-fs-lg);
         font-weight: 700;
         margin-bottom: 5px;
     }
 
     .sidebar-user-username {
         color: #6b7280;
-        font-size: 13px;
+        font-size: var(--wfm-fs-md);
         margin-bottom: 6px;
     }
 
@@ -184,7 +186,7 @@ st.markdown("""
         background: #f8fafc;
         border: 1px solid rgba(15, 23, 42, 0.08);
         color: #374151;
-        font-size: 12px;
+        font-size: var(--wfm-fs-sm);
         font-weight: 600;
     }
 
@@ -199,7 +201,7 @@ st.markdown("""
 
     .sidebar-menu-title {
         color: #374151;
-        font-size: 13px;
+        font-size: var(--wfm-fs-md);
         font-weight: 700;
         letter-spacing: 0.4px;
         margin: 0 0 12px 2px;
@@ -215,7 +217,7 @@ st.markdown("""
         color: #111827;
         border-radius: 14px;
         padding: 14px 14px;
-        font-size: 14px;
+        font-size: var(--wfm-fs-base);
         font-weight: 700;
         margin-bottom: 10px;
         box-shadow: 0 4px 14px rgba(15, 23, 42, 0.05);
@@ -228,7 +230,7 @@ st.markdown("""
         color: #374151 !important;
         border-radius: 14px !important;
         min-height: 50px !important;
-        font-size: 14px !important;
+        font-size: var(--wfm-fs-base) !important;
         font-weight: 600 !important;
         border: 1px solid rgba(15, 23, 42, 0.08) !important;
         box-shadow: 0 3px 10px rgba(15, 23, 42, 0.04) !important;
@@ -243,7 +245,7 @@ st.markdown("""
     }
 
     div.stButton > button p {
-        font-size: 14px !important;
+        font-size: var(--wfm-fs-base) !important;
     }
 </style>
 """, unsafe_allow_html=True)

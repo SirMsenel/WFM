@@ -23,17 +23,14 @@ def state_for(people, days=1):
                 sp_staffing_result_df=demand(days=days,slots=range(1,49)),plan_ctx_confirmed=True)
 
 
-def test_person_location_language_priority():
+def test_any_exclusion_list_removes_person_from_call_capacity():
     p=dict(emp(),location='İzmir',language='tr')
-    cfg={'languages':{'tr':False}}
-    r={'call_capacity':cfg}
-    assert not counts(p,DAY,r)
-    cfg['locations']={'İzmir':True}
+    r={'call_capacity':{}}
     assert counts(p,DAY,r)
-    cfg['people']={'1':False}
-    assert not counts(p,DAY,r)
-    cfg['people']['1']=True
-    cfg['locations']['İzmir']=False
+    for cfg in ({'languages':{'tr':False}},{'locations':{'İzmir':False}},{'people':{'1':False}}):
+        r['call_capacity']=cfg
+        assert not counts(p,DAY,r)
+    r['call_capacity']={'languages':{'en':False},'locations':{'Ankara':False}}
     assert counts(p,DAY,r)
 
 
@@ -42,9 +39,13 @@ def test_off_line_vs_support():
     s=state_for(people,2)
     r=s['shift_rules']
     r.update(call_capacity={'people':{'1':False}},support_days={str(DAY):['2']})
-    result=generate_plan(people,s['sp_staffing_result_df'],r,list(r['work_type']),DAY,DAY+timedelta(days=1))
+    # Hatta sayılmayan 1 numaranın ilk günü elle girildi; ikinci gün elle kayıt bekler.
+    manual=[{'employee_id':'1','date':str(DAY),'shift_code':'WORK','start':'08:00','end':'17:00','source':'manual_single'}]
+    result=generate_plan(people,s['sp_staffing_result_df'],r,list(r['work_type']),DAY,DAY+timedelta(days=1),fixed=manual)
     first=[x for x in result['plan'] if x['date']==str(DAY)]
     assert all(bounds(x) for x in first)
+    second=next(x for x in result['plan'] if x['employee_id']=='1' and x['date']!=str(DAY))
+    assert second.get('manual_required') or second['shift_code']=='OFF'
     assert next(x for x in first if x['employee_id']=='2')['support']
     assert all(not x.get('support') for x in result['plan'] if x['date']!=str(DAY))
     frame=result['coverage']
@@ -195,7 +196,7 @@ daily_duties(st.session_state, st.session_state["plan_ctx"], st.session_state["e
     app.run()
     assert not app.exception
     app.multiselect(key='line_languages_False').select('tr')
-    app.multiselect(key='line_locations_True').select('Ankara')
+    app.multiselect(key='line_locations_False').select('Ankara')
     app.button(key='rules_apply').click().run()
     assert not app.exception
     app.multiselect(key='daily_support_'+str(DAY)).select('1')
@@ -203,7 +204,7 @@ daily_duties(st.session_state, st.session_state["plan_ctx"], st.session_state["e
     app.button(key='save_daily_duties').click().run()
     assert not app.exception
     saved=app.session_state['shift_rules']
-    assert saved['call_capacity']['locations']=={'Ankara':True}
+    assert saved['call_capacity']['locations']=={'Ankara':False}
     assert saved['call_capacity']['languages']=={'tr':False}
     assert saved['support_days']=={str(DAY):['1']}
     assert saved['night']['extra_outsource']=={str(DAY):'2'}

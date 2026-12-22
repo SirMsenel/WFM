@@ -1,0 +1,3 @@
+# Geliştirme: kod kaydedilince açık sekmeler kendiliğinden yeniden çalışır.
+[server]
+runOnSave = true

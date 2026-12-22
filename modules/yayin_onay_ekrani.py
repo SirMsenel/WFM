@@ -35,7 +35,7 @@ def render():
     if approvals:
         from html import escape
         for col,v in zip(st.columns(len(approvals)),approvals):
-            col.markdown('<div style="border:1px solid #b9e2d4;background:#eaf8f1;border-radius:15px;padding:16px"><b>✓ '+escape(v.get('name') or v.get('as') or v['actor'])+'</b><div style="font-size:12px;margin-top:10px">'+escape(v['at'][:16].replace('T',' '))+'</div></div>',unsafe_allow_html=True)
+            col.markdown('<div style="border:1px solid #b9e2d4;background:#eaf8f1;border-radius:15px;padding:16px"><b>✓ '+escape(v.get('name') or v.get('as') or v['actor'])+'</b><div style="font-size:var(--wfm-fs-sm);margin-top:10px">'+escape(v['at'][:16].replace('T',' '))+'</div></div>',unsafe_allow_html=True)
     else:st.caption('Henüz onay veren yok.')
     if item['status']=='Yayınlandı':st.success('Vardiya otomatik yayınlandı. Tüm Vardiyalar ekranından inceleyebilirsin.')
     if item['status']=='Reddedildi':st.warning('Planı yeniden düzenleyip onaya gönderin. '+item.get('reject_reason',''))

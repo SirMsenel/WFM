@@ -24,8 +24,8 @@ def render_today():
         head,pick=st.columns([3.4,1],vertical_alignment='bottom')
         day=pick.date_input('İzlenecek gün',value=today,key='monitor_status_day',format='DD.MM.YYYY')
         tone='#0b87a0' if day==today else '#8a55d4'
-        head.markdown(f'<div><div><span style="display:inline-block;font-size:11px;font-weight:750;letter-spacing:.06em;color:{tone};background:{tone}14;border:1px solid {tone}33;border-radius:999px;padding:2px 10px">{"BUGÜN" if day==today else "SEÇİLİ GÜN"}</span></div>'
-                      f'<div style="display:inline-block;margin-top:8px;padding:7px 14px;border-radius:11px;background:#fff;border:1px solid #dbe7ee;border-left:4px solid {tone};font-size:19px;font-weight:780;color:#24485a">{day:%d.%m.%Y} <span style="font-weight:500;color:#6b808b">· {DAY_NAMES[day.weekday()]}</span></div></div>',unsafe_allow_html=True)
+        head.markdown(f'<div><div><span style="display:inline-block;font-size:var(--wfm-fs-xs);font-weight:750;letter-spacing:.06em;color:{tone};background:{tone}14;border:1px solid {tone}33;border-radius:999px;padding:2px 10px">{"BUGÜN" if day==today else "SEÇİLİ GÜN"}</span></div>'
+                      f'<div style="display:inline-block;margin-top:8px;padding:7px 14px;border-radius:11px;background:#fff;border:1px solid #dbe7ee;border-left:4px solid {tone};font-size:var(--wfm-fs-2xl);font-weight:780;color:#24485a">{day:%d.%m.%Y} <span style="font-weight:500;color:#6b808b">· {DAY_NAMES[day.weekday()]}</span></div></div>',unsafe_allow_html=True)
         rows=[r for r in history_rows(s,day,day) if str(r['employee_id'])==eid]
         reserved=[r for r in records(s,start=day,end=day) if str(r['employee_id'])==eid and pd.Timestamp(r['start']).date()==day and r['status']!='İptal']
         st.markdown(_shift_summary_html(rows[0] if rows else None,reserved),unsafe_allow_html=True)
@@ -87,9 +87,9 @@ def _request_options(s,person,eid,day,rows,reserved):
     st.markdown(CSS,unsafe_allow_html=True)
     for col,(title,note,items) in zip(st.columns(len(sections),gap='medium'),sections):
         with col:
-            st.markdown(f'<div style="font-size:13.5px;font-weight:750;color:#24485a">{escape(title)}</div><div style="font-size:12px;color:#6b808b;margin-bottom:6px">{escape(note)}</div>',unsafe_allow_html=True)
+            st.markdown(f'<div style="font-size:var(--wfm-fs-md);font-weight:750;color:#24485a">{escape(title)}</div><div style="font-size:var(--wfm-fs-sm);color:#6b808b;margin-bottom:6px">{escape(note)}</div>',unsafe_allow_html=True)
             if not items:
-                st.markdown('<div style="padding:10px 12px;border:1px dashed #d3dfe5;border-radius:12px;color:#6b808b;font-size:12.5px">Bugün uygun seçenek yok.</div>',unsafe_allow_html=True);continue
+                st.markdown('<div style="padding:10px 12px;border:1px dashed #d3dfe5;border-radius:12px;color:#6b808b;font-size:var(--wfm-fs-sm)">Bugün uygun seçenek yok.</div>',unsafe_allow_html=True);continue
             clicked=option_cards(items[:24],'monitor_'+title,pick,per_row=2,visible_rows=2,css=False)
             if clicked:s['monitor_request_pick']=clicked;st.rerun()
     if not pick:return
@@ -98,7 +98,7 @@ def _request_options(s,person,eid,day,rows,reserved):
         summary=f"Koçluk · {item['title']}"
     else:
         summary=f"{item['own']['kind']} · {pd.Timestamp(item['own']['start']):%H:%M} → {item['title']} · {item['peer']} ile değişim"
-    st.markdown(f'<div style="margin:12px 0 6px;padding:10px 14px;border-radius:12px;background:#eef8f3;border:1px solid #2f8b6940;color:#24485a;font-size:13.5px"><b style="color:#2f8b69">Seçilen:</b> {escape(summary)}</div>',unsafe_allow_html=True)
+    st.markdown(f'<div style="margin:12px 0 6px;padding:10px 14px;border-radius:12px;background:#eef8f3;border:1px solid #2f8b6940;color:#24485a;font-size:var(--wfm-fs-md)"><b style="color:#2f8b69">Seçilen:</b> {escape(summary)}</div>',unsafe_allow_html=True)
     reason_col,send_col=st.columns([3,1],vertical_alignment='bottom')
     reason=reason_col.text_input('Gerekçe',key='monitor_request_reason',placeholder='Değişim için gerekçe zorunlu' if pick.startswith('swap|') else 'İsteğe bağlı not')
     if send_col.button('Talebi Gönder',key='monitor_request_send',type='primary',use_container_width=True):
@@ -116,7 +116,7 @@ def _shift_summary_html(row,reserved):
     span=bounds(row) if row else None
     def tile(label,value,color):
         return (f'<div style="padding:10px 14px;border-radius:12px;background:#f9fbfd;border:1px solid #e3ebef;border-left:4px solid {color}">'
-                f'<div style="font-size:11.5px;color:#6b808b">{escape(label)}</div><div style="font-size:16px;font-weight:750;color:#24485a;margin-top:2px">{escape(value)}</div></div>')
+                f'<div style="font-size:var(--wfm-fs-xs);color:#6b808b">{escape(label)}</div><div style="font-size:var(--wfm-fs-lg);font-weight:750;color:#24485a;margin-top:2px">{escape(value)}</div></div>')
     if span:
         a,b=span;minutes=round((b-a).total_seconds()/60);night=a.hour>=20 or a.hour<5
         kind='Gece' if night else 'Sabah' if a.hour<12 else 'Akşam' if a.hour>=16 else 'Öğle'
@@ -150,7 +150,7 @@ def _my_requests(s,coaching,person):
         steps=swap_steps(r,peer)
         items.append({'chip':True,'id':'swap|'+r['id'],'kicker':f'{a["kind"]} değişimi','title':f'{pd.Timestamp(a["start"]):%H:%M} ⇄ {pd.Timestamp(b["start"]):%H:%M}','badge':status,'note':f'{pd.Timestamp(a["start"]):%d.%m.%Y} · {peer}',
                       'color':REQUEST_COLORS.get(status,'#66869c'),'raw':r,'steps':steps,'detail':r.get('reason'),'swap':True})
-    if not items:st.markdown('<div style="padding:10px 2px;color:#6b808b;font-size:13px">Henüz talebin yok.</div>',unsafe_allow_html=True);return
+    if not items:st.markdown('<div style="padding:10px 2px;color:#6b808b;font-size:var(--wfm-fs-md)">Henüz talebin yok.</div>',unsafe_allow_html=True);return
     pick=s.get('monitor_request_detail')
     if pick not in {x['id'] for x in items}:pick=None
     # Statü kartlarıyla aynı ölçü: alçak kart, sola yaslı küçük düğme, satırda 6 kart.
@@ -174,7 +174,8 @@ def _my_requests(s,coaching,person):
 
 
 def _panel_header(title,note):
-    st.markdown(f'<div style="margin:2px 0 8px"><div style="font-size:15.5px;font-weight:750;color:#24485a">{escape(title)}</div><div style="font-size:12.5px;color:#6b808b;margin-top:2px">{escape(note)}</div></div>',unsafe_allow_html=True)
+    from ortak.tema import section_title
+    section_title(title,note)
 
 
 def _has_swaps(s):

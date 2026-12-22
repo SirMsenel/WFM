@@ -349,7 +349,7 @@ def render():
         for offset in range(0,len(scores),3):
             for col,r in zip(st.columns(3),scores.iloc[offset:offset+3].to_dict('records')):
                 name=r['Hesaplamada kullanılan geçmiş'];weight=r['Son dağılıma katkısı (%)'];error=r['Geçen haftadaki ortalama sapma (yüzde puan)']
-                col.markdown(f'<div style="border:1px solid #dce7ed;border-top:4px solid #338e9b;border-radius:16px;padding:17px;margin:6px 0;background:linear-gradient(130deg,#edf8f8,#fff)"><b>{escape(name)}</b><div style="font-size:25px;color:#258694;margin:12px 0">%{weight:.1f} katkı</div><small>Geçmiş haftadaki ortalama sapma: <b>{error:.3f} yüzde puan</b></small></div>',unsafe_allow_html=True)
+                col.markdown(f'<div style="border:1px solid #dce7ed;border-top:4px solid #338e9b;border-radius:16px;padding:17px;margin:6px 0;background:linear-gradient(130deg,#edf8f8,#fff)"><b>{escape(name)}</b><div style="font-size:var(--wfm-fs-3xl);color:#258694;margin:12px 0">%{weight:.1f} katkı</div><small>Geçmiş haftadaki ortalama sapma: <b>{error:.3f} yüzde puan</b></small></div>',unsafe_allow_html=True)
         st.info('Ortalama sapma, toplam çağrı tahminini değil çağrının gün içindeki yarım saatlere ne kadar doğru bölündüğünü anlatır. Örnek: gerçek pay %4,00; öneri %4,30 ise sapma 0,30 yüzde puandır. Değer küçüldükçe dağılım daha başarılıdır.')
         st.caption(f"Kontrol edilen hafta: {meta['validation_start']} – {meta['validation_end']}. Hatanın düşük olması daha iyi uyum demektir; gelecek hafta için garanti değildir.")
         flags=calendar_flags(pd.date_range(week,periods=7))

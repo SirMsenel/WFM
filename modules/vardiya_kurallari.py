@@ -9,29 +9,28 @@ from ortak.calisma_alani_deposu import save_keys
 
 
 def capacity_controls(state, rules):
+    """Çağrı karşılamaya sayılmayacak dil, lokasyon ve kişiler. Listelerden birinde olan kişi hariç tutulur."""
     from ortak.personel import LANG_LABELS, planner_people
+    from ortak.vardiya_kosullari import counts
     people = {str(p['employee_id']):p for p in planner_people(state)}
     def label(eid):
         return f"{people[eid].get('full_name',eid)} · {eid}"
-    with st.expander('Çağrı kapasitesi · dahil et / hariç tut'):
-        st.caption('Öncelik kişi → lokasyon → dil. Seçilmeyenler varsayılan olarak dahildir. Vardiya, yemek ve mola hakları korunur.')
+    with st.container(border=True):
+        st.markdown('#### Çağrı kapasitesinden hariç tutulanlar')
+        st.caption('Burada seçilen dil, lokasyon veya kişiler çağrı karşılayan personel olarak sayılmaz: ihtiyaç karşılama hesabında ve kapsama grafiklerinde yer almazlar. '
+                   'Otomatik planlama bu kişilere yalnızca OFF günlerini dağıtır; çalışma günlerine vardiyayı Vardiya Saatleri ekranından elle girersin. '
+                   'Elle girilmeyen günler "bekleyen elle vardiya" olarak listelenir ve yayını engeller. Yemek ve mola hakları korunur. '
+                   'Bir kişi; dili, lokasyonu ya da kendisi bu listelerden herhangi birinde seçiliyse hariç tutulur.')
         policy = rules.setdefault('call_capacity',{})
-        for scope,title,choices,fmt in [
-                ('languages','Dil',sorted(set(LANG_LABELS)|{p.get('language') or 'tr' for p in people.values()}),lambda k:LANG_LABELS.get(k,k)),
-                ('locations','Lokasyon',sorted({str(p['location']) for p in people.values() if p.get('location')}),str),
-                ('people','Personel',list(people),label)]:
+        for col,(scope,title,choices,fmt) in zip(st.columns(3),[
+                ('languages','Hariç tutulan diller',sorted(set(LANG_LABELS)|{p.get('language') or 'tr' for p in people.values()}),lambda k:LANG_LABELS.get(k,k)),
+                ('locations','Hariç tutulan lokasyonlar',sorted({str(p['location']) for p in people.values() if p.get('location')}),str),
+                ('people','Hariç tutulan personel',list(people),label)]):
             saved = policy.get(scope,{})
-            a,b = st.columns(2)
-            selected = {}
-            for col,yes,action in [(a,True,'dahil'),(b,False,'hariç')]:
-                values = col.multiselect(f'{title} · {action}',choices,
-                    default=[k for k in choices if saved.get(k) is yes],
-                    format_func=fmt,key=f'line_{scope}_{yes}')
-                if set(selected).intersection(values):
-                    st.warning(f'{title} için aynı seçimi iki listeden birinden kaldırın.')
-                    return False
-                selected.update(dict.fromkeys(values,yes))
-            policy[scope] = {**{k:v for k,v in saved.items() if k not in choices},**selected}
+            values = col.multiselect(title,choices,default=[k for k in choices if saved.get(k) is False],format_func=fmt,key=f'line_{scope}_False',placeholder='Seçim yok')
+            policy[scope] = dict.fromkeys(values,False)
+        excluded = sum(not counts(p,None,{'call_capacity':policy}) for p in people.values())
+        st.markdown(f'<div class="wfm-note">Bu seçimle <b>{excluded}</b> kişi çağrı kapasitesine sayılmayacak; <b>{len(people)-excluded}</b> kişi sayılacak.</div>',unsafe_allow_html=True)
     return True
 
 
@@ -74,28 +73,18 @@ def render():
             if 'max_end_time' in rule:
                 rule['max_end_time']=clock('Grup son çıkış',time.fromisoformat(rule['max_end_time']),key='p7_last_'+group).strftime('%H:%M');rule['max_end_is_hard']=st.checkbox('Bitiş sınırı Hard',rule.get('max_end_is_hard',True),key='p7_hard_'+group);rule['override_required_if_violate']=st.checkbox('Soft aşımında onay iste',rule.get('override_required_if_violate',True),key='p7_soft_'+group)
     with st.container(border=True):
-        from ortak.yillik_izin import rules as leave_rules
-        import pandas as pd
-        st.markdown('#### Yıllık izin hakedişi');leave=leave_rules(s)
-        st.caption('Personel, işe giriş yıldönümünde kıdemine denk gelen kademedeki gün sayısını hak eder. İzin yılı her yıldönümünde yenilenir; kullanım yayınlanmış plandaki yıllık izin günlerinden sayılır.')
-        x,y=st.columns([1,2])
-        with x:leave['min_service_years']=number('İlk hakediş için gereken kıdem (yıl)',0,5,int(leave['min_service_years']),key='annual_leave_min_years')
-        with y:
-            table=st.data_editor(pd.DataFrame(leave['tiers']).rename(columns={'years':'Kıdem (yıl ve üstü)','days':'Yıllık izin (gün)'}),num_rows='dynamic',hide_index=True,width='stretch',key='annual_leave_tiers',
-                                 column_config={'Kıdem (yıl ve üstü)':st.column_config.NumberColumn(min_value=0,max_value=50,step=1,required=True),'Yıllık izin (gün)':st.column_config.NumberColumn(min_value=0,max_value=60,step=1,required=True)})
-            leave['tiers']=[{'years':int(t['Kıdem (yıl ve üstü)']),'days':int(t['Yıllık izin (gün)'])} for t in table.dropna().to_dict('records')]
-        r['annual_leave']=leave
-    with st.container(border=True):
         st.markdown('#### Kapasite ve ek mesai');capacity=r.setdefault('capacity',{})
         st.caption('Bu kurallar ihtiyacı kapatırken sistemin ne kadar esneyebileceğini belirler; personelin çalışma süresi ve dinlenme kuralları yine korunur.')
         x,y=st.columns(2)
         with x:
             capacity['max_overstaff']=number('Türkçe planda dilim başına izin verilen fazla personel',0,100,int(capacity.get('max_overstaff',2)),help='İhtiyaç 10 ise ve değer 2 ise o yarım saatte en fazla 12 kişi planlanabilir.')
             capacity['foreign_max_overstaff']=number('Yabancı dil planında dilim başına izin verilen fazla personel',0,100,int(capacity.get('foreign_max_overstaff',0)),key='foreign_overstaff_limit')
-            capacity['min_overtime_hours']=number('Yeni ek mesainin en kısa süresi (saat)',.5,10.,float(capacity.get('min_overtime_hours',4)),.5,help='Boş güne önerilecek yeni çalışma bloğu bundan kısa olamaz.')
         with y:
+            capacity['min_overtime_hours']=number('Yeni ek mesainin en kısa süresi (saat)',.5,10.,float(capacity.get('min_overtime_hours',4)),.5,help='Boş güne önerilecek yeni çalışma bloğu bundan kısa olamaz.')
             capacity['bridge_gap_slots']=number('Eksik blokları birleştirme toleransı (yarım saat)',0,6,int(capacity.get('bridge_gap_slots',1)),key='bridge_gap_slots',help='İki eksik blok arasında bu kadar dolu yarım saat varsa tek vardiya önerisi üretilebilir.')
-        school=r.setdefault('school',{});school['holiday_priority']=st.checkbox('Bayram önceliği',school.get('holiday_priority',True));school['summer_months']=st.multiselect('Ders uygulanmayan yaz ayları',list(range(1,13)),default=school.get('summer_months',[6,7,8]))
+        school=r.setdefault('school',{});x,y=st.columns(2,vertical_alignment='bottom')
+        school['summer_months']=x.multiselect('Ders uygulanmayan yaz ayları',list(range(1,13)),default=school.get('summer_months',[6,7,8]))
+        school['holiday_priority']=y.checkbox('Bayram önceliği',school.get('holiday_priority',True))
     valid_capacity = capacity_controls(s,r)
     sync=st.checkbox('Seçili dönemin kesin gece kayıtlarını yeni saatlere uyarla',True,key='rules_sync_nights')
     if st.button('Kaydet ve Uygula',key='rules_apply',type='primary',disabled=not valid_capacity):

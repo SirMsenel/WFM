@@ -189,10 +189,10 @@ def report_html(r,kind='',reason=''):
     from html import escape
     headline,lines,advice=report_lines(r)
     color='#bd6262' if r['hire'] else ('#c18e44' if r['worst_hire'] else '#2f8b69')
-    rows=''.join(f'<div style="display:grid;grid-template-columns:130px 1fr;gap:10px;padding:6px 0;border-top:1px solid #edf3f6"><span style="color:#6b808b;font-size:12px">{escape(a)}</span><span style="color:#24485a;font-size:13px">{escape(b)}</span></div>' for a,b in lines)
-    note=f'<div style="margin-top:8px;font-size:12.5px;color:#4b6573"><b>Talep eden notu:</b> {escape(reason)}</div>' if reason else ''
+    rows=''.join(f'<div style="display:grid;grid-template-columns:8.5rem minmax(0,1fr);gap:10px;padding:6px 0;border-top:1px solid #edf3f6"><span style="color:#6b808b;font-size:var(--wfm-fs-sm)">{escape(a)}</span><span style="color:#24485a;font-size:var(--wfm-fs-md)">{escape(b)}</span></div>' for a,b in lines)
+    note=f'<div style="margin-top:8px;font-size:var(--wfm-fs-sm);color:#4b6573"><b>Talep eden notu:</b> {escape(reason)}</div>' if reason else ''
     title=escape((kind+' · ' if kind else '')+month_label(r['month']))
     return (f'<div style="border:1px solid #dce7ed;border-left:5px solid {color};border-radius:14px;padding:14px 16px;background:#fff">'
-            f'<div style="font-size:11px;letter-spacing:.06em;color:{color};font-weight:700">İHTİYAÇ RAPORU · {title}</div>'
-            f'<div style="font-size:15px;font-weight:700;color:#24485a;margin:6px 0 8px">{escape(headline)}</div>{rows}'
-            f'<div style="margin-top:8px;padding:8px 10px;border-radius:10px;background:{color}12;color:{color};font-size:13px"><b>Öneri:</b> {escape(advice)}</div>{note}</div>')
+            f'<div style="font-size:var(--wfm-fs-xs);letter-spacing:.06em;color:{color};font-weight:700">İHTİYAÇ RAPORU · {title}</div>'
+            f'<div style="font-size:var(--wfm-fs-lg);font-weight:700;color:#24485a;margin:6px 0 8px">{escape(headline)}</div>{rows}'
+            f'<div style="margin-top:8px;padding:8px 10px;border-radius:10px;background:{color}12;color:{color};font-size:var(--wfm-fs-md)"><b>Öneri:</b> {escape(advice)}</div>{note}</div>')

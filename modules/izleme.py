@@ -44,7 +44,7 @@ def render():
     scope=people if selected=='all' else [byid[selected]];counts,events=metrics(state,scope,start,end)
     labels=[('Erken çıkış','Erken çıkış'),('Geç giriş','Geç giriş'),('Rapor günü','Rapor günü'),('Yıllık izin günü','Yıllık izin günü'),('Vardiya değişimi','Vardiya değişimi')];colors=['#147d8b','#6471b3','#c16a6a','#ad6a9a','#7a9651']
     for col,(label,field),color in zip(st.columns(5),labels,colors):
-        col.markdown(f'<div style="border:1px solid {color}33;border-top:4px solid {color};background:{color}09;border-radius:17px;padding:20px;min-height:120px;color:{color}"><b>{label}</b><div style="font-size:31px;font-weight:800;margin-top:15px">{counts[field]}</div></div>',unsafe_allow_html=True)
+        col.markdown(f'<div style="border:1px solid {color}33;border-top:4px solid {color};background:{color}09;border-radius:17px;padding:20px;min-height:120px;color:{color}"><b>{label}</b><div style="font-size:var(--wfm-fs-4xl);font-weight:800;margin-top:15px">{counts[field]}</div></div>',unsafe_allow_html=True)
     st.caption('İzinler gün olarak; erken/geç girişler kişi-gün işlemi, vardiya değişimi kişi başına onaylanmış değişim işlemi olarak sayılır. Tarih filtresi vardiya gününe uygulanır.')
     if events:st.dataframe(events,hide_index=True,use_container_width=True,height=500)
     else:st.info('Seçili dönemde uygulanmış değişiklik kaydı yok.')

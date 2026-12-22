@@ -61,7 +61,7 @@ def render():
         st.session_state['plan_ctx']={'start':start,'end':end}
         confirmed=st.session_state.get('plan_ctx_confirmed',False)
         color='#14816e' if confirmed else '#7760a6';status='ONAYLANDI' if confirmed else 'ONAY BEKLİYOR'
-        st.markdown(f'<div style="display:flex;align-items:center;justify-content:space-between;gap:16px;border-radius:16px;padding:19px 23px;background:linear-gradient(110deg,#eaf5f7,#f5f0fb);color:#24465b;margin:12px 0"><div><small style="letter-spacing:1.5px;font-weight:700">PLAN DÖNEMİ</small><div style="font-size:23px;font-weight:750;margin:8px 0">{start:%d.%m.%Y} → {end:%d.%m.%Y}</div><span>{(end-start).days+1} gün · İhtiyaç verisi hazır</span></div><span style="color:{color};background:white;border:1px solid {color}55;padding:9px 13px;border-radius:30px;font-size:12px;font-weight:750">{status}</span></div>',unsafe_allow_html=True)
+        st.markdown(f'<div style="display:flex;align-items:center;justify-content:space-between;gap:16px;border-radius:16px;padding:19px 23px;background:linear-gradient(110deg,#eaf5f7,#f5f0fb);color:#24465b;margin:12px 0"><div><small style="letter-spacing:1.5px;font-weight:700">PLAN DÖNEMİ</small><div style="font-size:var(--wfm-fs-2xl);font-weight:750;margin:8px 0">{start:%d.%m.%Y} → {end:%d.%m.%Y}</div><span>{(end-start).days+1} gün · İhtiyaç verisi hazır</span></div><span style="color:{color};background:white;border:1px solid {color}55;padding:9px 13px;border-radius:30px;font-size:var(--wfm-fs-sm);font-weight:750">{status}</span></div>',unsafe_allow_html=True)
         c1,c2,_=st.columns([1,1,2])
         def confirm(value):
             from ortak.donem_uyarisi import existing_range
@@ -80,17 +80,15 @@ def render():
     metrics=[('Planlanacak gün',str((end-start).days+1)),('Min. ihtiyaç',str(int(base['Planlanan Agent'].min()))),('Ort. ihtiyaç',f"{base['Planlanan Agent'].mean():.1f}"),('En yoğun dilim',str(int(base['Planlanan Agent'].max()))),('Tahmini çağrı',f"{base.get('Tahmin Çağrı',pd.Series(dtype=float)).sum():,.0f}")]
     for col,(label,value) in zip(columns,metrics):
         with col:st.markdown(f'<div class="period-kpi"><div>{html.escape(label)}</div><strong>{value}</strong></div>',unsafe_allow_html=True)
-    st.markdown('<style>.period-kpi{border:1px solid #d9e3ec;border-radius:15px;padding:14px;height:112px;text-align:center;background:#f9fbfd;color:#234252}.period-kpi>div{font-size:13px;font-weight:650;height:35px}.period-kpi strong{font-size:25px}.day-card{height:144px;border:1px solid #d9e3ec;border-radius:14px;padding:12px;text-align:center;color:#234252;background:#f8fbfd}.day-card b{display:block;font-size:15px}.day-card .date{font-size:17px;font-weight:750;margin:5px}.day-card small{font-size:11px;display:block;line-height:21px}</style>',unsafe_allow_html=True)
+    st.markdown('<style>.period-kpi{border:1px solid #d9e3ec;border-radius:15px;padding:14px;min-height:112px;text-align:center;background:#f9fbfd;color:#234252}.period-kpi>div{font-size:var(--wfm-fs-md);font-weight:650;height:35px}.period-kpi strong{font-size:var(--wfm-fs-3xl)}.day-card{min-height:144px;border:1px solid #d9e3ec;border-radius:14px;padding:12px;text-align:center;color:#234252;background:#f8fbfd}.day-card b{display:block;font-size:var(--wfm-fs-lg)}.day-card .date{font-size:var(--wfm-fs-lg);font-weight:750;margin:5px 0;white-space:nowrap}.day-card small{font-size:var(--wfm-fs-xs);display:block;line-height:21px}</style>',unsafe_allow_html=True)
     daily=base.groupby('Tarih',as_index=False).agg(**{'Zirve ihtiyaç':('Planlanan Agent','max'),'Ortalama ihtiyaç':('Planlanan Agent','mean'),'Min. ihtiyaç':('Planlanan Agent','min')})
     st.markdown('### Haftanın İhtiyaç Görünümü')
     from ortak.grafikler import daily_chart
     daily_chart(daily,'Tarih',['Min. ihtiyaç','Ortalama ihtiyaç','Zirve ihtiyaç'],height=260,y_title='Personel ihtiyacı')
-    for offset in range(0,len(daily),7):
-        cols=st.columns(7)
-        for col,record in zip(cols,daily.iloc[offset:offset+7].to_dict('records')):
-            day=record['Tarih']
-            col.markdown(f'<div class="day-card"><b>{DAY_NAMES[day.weekday()]}</b><div class="date">{day:%d.%m.%Y}</div><small>Min: {record["Min. ihtiyaç"]:.0f}</small><small>Ort: {record["Ortalama ihtiyaç"]:.1f}</small><small>Zirve: {record["Zirve ihtiyaç"]:.0f}</small></div>',unsafe_allow_html=True)
-        st.markdown('')
+    # Kartlar ortak ızgarada: dar ekranda/yakınlaştırmada alt satıra geçer, yazı kart dışına taşmaz.
+    cards=''.join(f'<div class="day-card"><b>{DAY_NAMES[record["Tarih"].weekday()]}</b><div class="date">{record["Tarih"]:%d.%m.%Y}</div><small>Min: {record["Min. ihtiyaç"]:.0f}</small><small>Ort: {record["Ortalama ihtiyaç"]:.1f}</small><small>Zirve: {record["Zirve ihtiyaç"]:.0f}</small></div>'
+                  for record in daily.to_dict('records'))
+    st.markdown(f'<div class="wfm-grid" style="--wfm-min:118px;--wfm-gap:10px;margin-bottom:12px">{cards}</div>',unsafe_allow_html=True)
     with st.expander('30 dakikalık ihtiyaç tablosu'):
         from ortak.saat_etiketleri import slot_label
         days=sorted(base.Tarih.unique())

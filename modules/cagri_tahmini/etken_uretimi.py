@@ -383,7 +383,7 @@ def render():
     # Tarih kolonunu bul
     # ----------------------------
     st.markdown("---")
-    st.header("📅 Tarih Bazlı Etkenler")
+    st.subheader("📅 Tarih Bazlı Etkenler")
 
     date_col = _detect_date_col(base_df)
     if date_col is None:
@@ -459,7 +459,7 @@ def render():
     # BANKA ETKENLERİ
     # ---------------------------------------------------------------------------------------------------
     st.markdown("---")
-    st.header("🏦 Banka Etkileri")
+    st.subheader("🏦 Banka Etkileri")
 
     bank_feature_map = {
         "MTV Dönemi": "MTV",
@@ -484,7 +484,7 @@ def render():
     # Hareketli Ortalama / Lag (UI’da var, ama modele sokmayacaksın)
     # ---------------------------------------------------------------------------------------------------
     st.markdown("---")
-    st.header("📈 Hareketli Ortalamalar (Analiz Amaçlı)")
+    st.subheader("📈 Hareketli Ortalamalar (Analiz Amaçlı)")
 
     tmp_sorted = base_df.sort_values(date_col)
     diffs_min = tmp_sorted[date_col].diff().dropna().dt.total_seconds() / 60

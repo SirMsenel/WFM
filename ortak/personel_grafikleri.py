@@ -109,7 +109,7 @@ def donut(counts,title,labels):
     st.altair_chart((ring+center).properties(height=180),use_container_width=True)
     for i,record in enumerate(values.to_dict('records')):
         color=colors[i%len(colors)]
-        st.markdown(f'<div style="display:grid;grid-template-columns:12px 1fr 38px;align-items:center;gap:7px;padding:7px 9px;border-radius:10px;background:{color}0d;font-size:13px"><span style="width:10px;height:10px;border-radius:50%;background:{color};display:inline-block"></span><span>{escape(str(record["Grup"]))}</span><b style="text-align:center;color:{color};background:{color}18;border-radius:8px;padding:3px 5px">{record["Personel"]}</b></div>',unsafe_allow_html=True)
+        st.markdown(f'<div style="display:grid;grid-template-columns:12px minmax(0,1fr) auto;align-items:center;gap:7px;padding:7px 9px;border-radius:10px;background:{color}0d;font-size:var(--wfm-fs-md)"><span style="width:10px;height:10px;border-radius:50%;background:{color};display:inline-block"></span><span>{escape(str(record["Grup"]))}</span><b style="text-align:center;color:{color};background:{color}18;border-radius:8px;padding:3px 5px">{record["Personel"]}</b></div>',unsafe_allow_html=True)
 
 
 def render_summary(summary):
@@ -121,14 +121,15 @@ def render_summary(summary):
         languages = ['Belirtilmemiş']
     else:
         languages = list(summary['language'])
-    a,b,c=st.columns([1.7,1,1])
-    with a:
-        st.metric('Toplam aktif personel',summary['total'])
-        location_map(cities,languages)
-    with b:
-        donut(summary['language'],'Dil dağılımı',LANG_LABELS)
-    with c:
-        donut(summary['work_type'],'Çalışma biçimi',{})
+    with st.container(key='wfm_wrap_personnel_summary'):
+        a,b,c=st.columns([1.7,1,1])
+        with a:
+            st.metric('Toplam aktif personel',summary['total'])
+            location_map(cities,languages)
+        with b:
+            donut(summary['language'],'Dil dağılımı',LANG_LABELS)
+        with c:
+            donut(summary['work_type'],'Çalışma biçimi',{})
 
     if summary['total']:
         with st.expander('Şehir ve çağrı dili ayrıntıları'):

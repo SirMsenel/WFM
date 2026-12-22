@@ -11,18 +11,18 @@ TICK_CSS=(
     '[class*="st-key-read_"] label>div:first-of-type>*{display:none}'
     '[class*="st-key-read_"] label:has(input:checked)>div:first-of-type{background:#1f9d55!important;border-color:#1f9d55!important}'
     '[class*="st-key-read_"] label:has(input:checked)>div:first-of-type::after{content:"✓";position:absolute;inset:0;display:flex;'
-    'align-items:center;justify-content:center;color:#fff;font-size:17px;font-weight:800;line-height:1}'
+    'align-items:center;justify-content:center;color:#fff;font-size:var(--wfm-fs-xl);font-weight:800;line-height:1}'
     '[class*="st-key-read_"] label:has(input:disabled){cursor:default}'
 )
 
 
 def render():
     s=st.session_state
-    st.markdown('''<div style="padding:20px 22px;border:1px solid #d9e7ed;border-radius:21px;background:linear-gradient(135deg,#edf8f8,#f7f4fb);margin-bottom:14px"><div style="font-size:21px;font-weight:800;color:#315c6c">🔔 Bildirim Kutusu</div><div style="font-size:12px;color:#6b7f89;margin-top:5px">Hesabına ait vardiya, talep, onay ve uygulama haberlerini tek yerde takip et.</div></div>''',unsafe_allow_html=True)
+    st.markdown('''<div style="padding:20px 22px;border:1px solid #d9e7ed;border-radius:21px;background:linear-gradient(135deg,#edf8f8,#f7f4fb);margin-bottom:14px"><div style="font-size:var(--wfm-fs-2xl);font-weight:800;color:#315c6c">🔔 Bildirim Kutusu</div><div style="font-size:var(--wfm-fs-sm);color:#6b7f89;margin-top:5px">Hesabına ait vardiya, talep, onay ve uygulama haberlerini tek yerde takip et.</div></div>''',unsafe_allow_html=True)
     records=items(s);a,b=st.columns([2,1],vertical_alignment='bottom');categories=['Tümü']+sorted({p['Konu'] for p in records});kind=a.selectbox('Bildirim konusu',categories,key='notice_category');unread=b.toggle('Yalnızca okunmamışlar',False,key='notice_unread');chosen=[p for p in records if (kind=='Tümü' or p['Konu']==kind) and (not unread or not p['Okundu'])]
     if not chosen:st.info('Bu görünümde bildirim yok.');return
     summary,action=st.columns([4,1.45],vertical_alignment='center')
-    summary.markdown(f'<div style="padding:11px 14px;border-radius:13px;background:#f3f8fa;color:#56717d;font-size:13px"><b>{len(chosen)}</b> bildirim gösteriliyor</div>',unsafe_allow_html=True)
+    summary.markdown(f'<div style="padding:11px 14px;border-radius:13px;background:#f3f8fa;color:#56717d;font-size:var(--wfm-fs-md)"><b>{len(chosen)}</b> bildirim gösteriliyor</div>',unsafe_allow_html=True)
     if action.button('Tümünü Okundu Yap',key='notices_all_read',use_container_width=True):
         mark_many_read(s,[p['id'] for p in chosen])
         st.rerun()
@@ -38,7 +38,7 @@ def render():
         with st.container(key=card):
             # Tarih metnin sağında, tik ondan ayrı bir sütunda kartın dikey ortasında durur.
             body,tick=st.columns([12,1],vertical_alignment='center',gap='medium')
-            body.markdown(f'<div style="display:flex;justify-content:space-between;gap:12px;color:{color}"><b>{escape(p["Başlık"])}</b><small>{escape(p["Tarih"][:16].replace("T"," "))}</small></div><div style="font-size:13px;color:#566b76;margin-top:8px;line-height:1.55">{escape(str(p["İçerik"]))}</div><div style="display:inline-block;margin-top:10px;padding:4px 9px;border-radius:999px;background:{color}12;color:{color};font-size:10px;font-weight:750">{escape(p["Konu"])}</div>',unsafe_allow_html=True)
+            body.markdown(f'<div style="display:flex;justify-content:space-between;gap:12px;color:{color}"><b>{escape(p["Başlık"])}</b><small>{escape(p["Tarih"][:16].replace("T"," "))}</small></div><div style="font-size:var(--wfm-fs-md);color:#566b76;margin-top:8px;line-height:1.55">{escape(str(p["İçerik"]))}</div><div style="display:inline-block;margin-top:10px;padding:4px 9px;border-radius:999px;background:{color}12;color:{color};font-size:var(--wfm-fs-2xs);font-weight:750">{escape(p["Konu"])}</div>',unsafe_allow_html=True)
             # Okunmamış bildirimde boş kutu; işaretlenince okundu kaydedilir. Okunmuşlar aynı kutuda yeşil tik olarak kilitli durur.
             # Okunmuş hâl ayrı anahtar kullanır; böylece Streamlit eski işaretsiz durumu taşımaz.
             if tick.checkbox('Okundu olarak işaretle',value=p['Okundu'],disabled=p['Okundu'],key=('read_done_' if p['Okundu'] else 'read_')+p['id'],label_visibility='collapsed') and not p['Okundu']:

@@ -17,4 +17,4 @@ def cell_style(value):
 
 def badge(value):
     bg,fg=palette(value)
-    return f'<span style="display:inline-block;background:{bg};color:{fg};padding:6px 12px;border-radius:20px;font-size:13px;font-weight:600">{escape(str(value or "—"))}</span>'
+    return f'<span style="display:inline-block;background:{bg};color:{fg};padding:6px 12px;border-radius:20px;font-size:var(--wfm-fs-md);font-weight:600">{escape(str(value or "—"))}</span>'

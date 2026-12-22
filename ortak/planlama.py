@@ -79,6 +79,8 @@ def calendar_grid(result,context):
                     label+=' / '+LEAVE_LABELS[record['shift_code']]
                 elif record and record.get('shift_code') not in {'OFF','SINAV'}:
                     label=(f"{record.get('start')}–{record.get('end')} · Sınav" if result.get('exam_hours') else label+' ⚠')
+            elif record and record.get('manual_required'):
+                label='Elle vardiya bekliyor ⚠'
             elif record:
                 code=record.get('shift_code')
                 label=SHIFT_LABELS.get(code,code)

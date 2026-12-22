@@ -46,9 +46,9 @@ def render_foreign_plan_status(state,context):
         badge_color='#26704d' if item['planned'] else '#6d7680'
         with column:
             st.markdown(f'''<div style="min-height:122px;padding:14px 16px;border-radius:16px;background:linear-gradient(135deg,#fff,#f7f9fb);border:1px solid #dfe7eb;box-shadow:0 4px 14px rgba(42,66,78,.06)">
-            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px"><b style="color:{color}">{label} Dil Planı</b><span style="padding:4px 9px;border-radius:999px;background:{badge_bg};color:{badge_color};font-size:12px;font-weight:700">{badge}</span></div>
-            <div style="margin-top:11px;color:#536873;font-size:13px">Plan kapsamı <b>{item['planned_people']} kişi</b></div>
-            <div style="margin-top:5px;color:#263f4a;font-size:13px">Türkçe ihtiyaç etkisi <b>{item['impact_people']} kişi · {item['impact_shifts']} vardiya · {item['impact_hours']:g} saat</b></div>
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px"><b style="color:{color}">{label} Dil Planı</b><span style="padding:4px 9px;border-radius:999px;background:{badge_bg};color:{badge_color};font-size:var(--wfm-fs-sm);font-weight:700">{badge}</span></div>
+            <div style="margin-top:11px;color:#536873;font-size:var(--wfm-fs-md)">Plan kapsamı <b>{item['planned_people']} kişi</b></div>
+            <div style="margin-top:5px;color:#263f4a;font-size:var(--wfm-fs-md)">Türkçe ihtiyaç etkisi <b>{item['impact_people']} kişi · {item['impact_shifts']} vardiya · {item['impact_hours']:g} saat</b></div>
             </div>''',unsafe_allow_html=True)
 
 

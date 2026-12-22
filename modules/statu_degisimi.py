@@ -41,8 +41,8 @@ def _compact_requests(state,items):
         a,b=r['before'];color=SWAP_COLORS.get(r['status'],'#66869c')
         peer=people.get(str(b['employee_id']),{}).get('full_name',b['employee_id'])
         st.markdown(f'<div style="display:grid;grid-template-columns:auto 1fr auto;gap:4px 10px;align-items:center;padding:9px 12px;margin:6px 0;border-radius:12px;background:#f7fafb;border:1px solid #e3ebef">'
-                    f'<span style="font-size:11.5px;font-weight:700;color:{color};background:{color}14;border-radius:999px;padding:2px 9px">{escape(r["status"])}</span>'
-                    f'<span style="font-size:13px;color:#24485a">{escape(a["kind"])} {pd.Timestamp(a["start"]):%H:%M} ⇄ {escape(b["kind"])} {pd.Timestamp(b["start"]):%H:%M}</span>'
+                    f'<span style="font-size:var(--wfm-fs-xs);font-weight:700;color:{color};background:{color}14;border-radius:999px;padding:2px 9px">{escape(r["status"])}</span>'
+                    f'<span style="font-size:var(--wfm-fs-md);color:#24485a">{escape(a["kind"])} {pd.Timestamp(a["start"]):%H:%M} ⇄ {escape(b["kind"])} {pd.Timestamp(b["start"]):%H:%M}</span>'
                     f'<small style="color:#6b808b">{pd.Timestamp(a["start"]):%d.%m}</small>'
                     f'<small style="grid-column:2 / 4;color:#6b808b">Karşı personel: {escape(str(peer))}</small></div>',unsafe_allow_html=True)
         if r['status'] in {'Karşı personel onayı','Takım Lideri onayı'}:
@@ -78,7 +78,7 @@ def _request_list(state,items):
                         'peer':r.get('team_lead') or '—','other':'—','status':r['status'],'done':done,'color':COACH_COLORS.get(r['status'],'#66869c'),
                         'title':span(r),'steps':steps,'detail':r.get('reason')})
     stats=[('Bekleyen',sum(not e['done'] for e in entries),'#b6812c'),('Onaylanan',sum(e['status'] in {'Uygulandı','Onaylandı'} for e in entries),'#19856f'),('Reddedilen',sum(e['status']=='Reddedildi' for e in entries),'#ba626c')]
-    st.markdown('<div style="display:flex;flex-wrap:wrap;gap:9px;margin:10px 0">'+''.join(f'<span style="background:{color}0d;color:{color};border:1px solid {color}33;border-radius:30px;padding:8px 16px;font-size:13px">{label} <b style="margin-left:12px">{count}</b></span>' for label,count,color in stats)+'</div>',unsafe_allow_html=True)
+    st.markdown('<div style="display:flex;flex-wrap:wrap;gap:9px;margin:10px 0">'+''.join(f'<span style="background:{color}0d;color:{color};border:1px solid {color}33;border-radius:30px;padding:8px 16px;font-size:var(--wfm-fs-md)">{label} <b style="margin-left:12px">{count}</b></span>' for label,count,color in stats)+'</div>',unsafe_allow_html=True)
     filter_col,type_col,search_col=st.columns([1.5,1.1,1])
     category=filter_col.segmented_control('Göster',['Bekleyen kayıtlar','Sonuçlanan kayıtlar','Tüm kayıtlar'],default='Bekleyen kayıtlar',key=key+'_category') or 'Bekleyen kayıtlar'
     kind=type_col.segmented_control('Talep türü',['Tümü','Statü değişimi','Koçluk'],default='Tümü',key=key+'_kind') or 'Tümü'

@@ -178,15 +178,15 @@ def _inject_css():
   gap: 12px;
   align-items: start;
 }
-.wfm-name{ font-size: 20px; font-weight: 800; margin:0; }
-.wfm-sub{ font-size: 12px; opacity: .7; margin-top: 4px; }
-.wfm-label{ font-size: 12px; opacity: .65; margin-bottom: 6px; }
-.wfm-val{ font-size: 14px; font-weight: 750; }
+.wfm-name{ font-size: var(--wfm-fs-2xl); font-weight: 800; margin:0; }
+.wfm-sub{ font-size: var(--wfm-fs-sm); opacity: .7; margin-top: 4px; }
+.wfm-label{ font-size: var(--wfm-fs-sm); opacity: .65; margin-bottom: 6px; }
+.wfm-val{ font-size: var(--wfm-fs-base); font-weight: 750; }
 .wfm-pill{
   display:inline-block;
   padding: 4px 10px;
   border-radius: 999px;
-  font-size: 12px;
+  font-size: var(--wfm-fs-sm);
   border: 1px solid rgba(0,0,0,.09);
   background: rgba(0,0,0,.03);
   margin-left: 10px;
@@ -210,9 +210,9 @@ def _inject_css():
   padding: 12px 14px;
   background: rgba(255,255,255,.75);
 }
-.wfm-kpi .k{ font-size: 12px; opacity: .65; margin-bottom: 6px; }
-.wfm-kpi .v{ font-size: 22px; font-weight: 850; line-height: 1.1; }
-.wfm-kpi .h{ font-size: 12px; opacity: .55; margin-top: 6px; }
+.wfm-kpi .k{ font-size: var(--wfm-fs-sm); opacity: .65; margin-bottom: 6px; }
+.wfm-kpi .v{ font-size: var(--wfm-fs-2xl); font-weight: 850; line-height: 1.1; }
+.wfm-kpi .h{ font-size: var(--wfm-fs-sm); opacity: .55; margin-top: 6px; }
 
 .wfm-table-wrap{
   border: 1px solid rgba(0,0,0,.07);
@@ -221,7 +221,7 @@ def _inject_css():
   background: rgba(255,255,255,.72);
 }
 .wfm-section-title{
-  font-size: 16px;
+  font-size: var(--wfm-fs-lg);
   font-weight: 750;
   margin-bottom: 8px;
 }
@@ -515,8 +515,8 @@ def _compact_period():
     key='my_shift_range_v2';today=active_today(st.session_state)
     if key not in st.session_state:
         st.session_state[key]=(today.replace(day=1),today.replace(day=calendar.monthrange(today.year,today.month)[1]))
-    st.markdown('<div style="margin:6px 0 10px;padding-left:11px;border-left:4px solid #8cc7cf"><div style="font-size:17px;font-weight:750;color:#24485a">İncelenecek Vardiya Dönemi</div>'
-                '<div style="font-size:12.5px;color:#6b808b;margin-top:3px">Hızlı seçimle ya da tarih aralığını değiştirerek aşağıdaki özetleri ve tabloyu güncelle.</div></div>',unsafe_allow_html=True)
+    from ortak.tema import section_title
+    section_title('İncelenecek Vardiya Dönemi','Hızlı seçimle ya da tarih aralığını değiştirerek aşağıdaki özetleri ve tabloyu güncelle.')
     # İki alan eşit genişlikte; hızlı seçim düğmeleri tarih kutusunun yüksekliğini alır ve satırı eşit doldurur.
     st.markdown('<style>.st-key-my_shift_range_v2_preset [data-testid="stButtonGroup"]>div{display:flex;width:100%;gap:8px}'
                 '.st-key-my_shift_range_v2_preset button{flex:1 1 0;min-height:40px!important;height:40px;border-radius:8px!important;margin:0!important}</style>',unsafe_allow_html=True)
@@ -552,8 +552,8 @@ def render():
     columns=st.columns(5)
     for col,(name,hint,_,__,bg,fg) in zip(columns,WINDOWS):
         with col:
-            st.markdown(f'<div style="background:linear-gradient(135deg,{bg},#fff);border:1px solid {bg};border-radius:20px;padding:20px;text-align:center;color:{fg}"><b>{name}</b><div style="font-size:28px;font-weight:750;margin:8px 0">{_hhmm(summary["parts"][name])}</div><small>{hint}</small></div>',unsafe_allow_html=True)
-    with columns[4]:st.markdown(f'<div style="background:linear-gradient(135deg,#2c2554,#5b4b91);border-radius:20px;padding:20px;text-align:center;color:white"><b>Gece adedi</b><div style="font-size:28px;font-weight:750;margin:8px 0">{summary["night_count"]}</div><small>Geceye girilen vardiya</small></div>',unsafe_allow_html=True)
+            st.markdown(f'<div style="background:linear-gradient(135deg,{bg},#fff);border:1px solid {bg};border-radius:20px;padding:20px;text-align:center;color:{fg}"><b>{name}</b><div style="font-size:var(--wfm-fs-3xl);font-weight:750;margin:8px 0">{_hhmm(summary["parts"][name])}</div><small>{hint}</small></div>',unsafe_allow_html=True)
+    with columns[4]:st.markdown(f'<div style="background:linear-gradient(135deg,#2c2554,#5b4b91);border-radius:20px;padding:20px;text-align:center;color:white"><b>Gece adedi</b><div style="font-size:var(--wfm-fs-3xl);font-weight:750;margin:8px 0">{summary["night_count"]}</div><small>Geceye girilen vardiya</small></div>',unsafe_allow_html=True)
     st.divider()
     from ortak.mola_servisi import records as status_records
     statuses=[x for x in status_records(st.session_state) if str(x['employee_id'])==str(target['employee_id']) and x['status']!='İptal']
@@ -576,8 +576,8 @@ def _roster_rows_html(person,start,end,rows,day_names):
     work=[r for r in rows if 'shift' in r];hours=sum(r['hours'] for r in work)
     def card(label,value,hint,color):
         return (f'<div style="flex:1;min-width:200px;padding:14px 18px;border:1px solid {color}2e;border-radius:16px;background:linear-gradient(120deg,{color}10,#fff)">'
-                f'<div style="font-size:11.5px;font-weight:700;letter-spacing:.05em;color:{color}">{escape(label)}</div>'
-                f'<div style="font-size:19px;font-weight:750;color:#1f4456;margin-top:6px">{escape(value)}</div><div style="font-size:12px;color:#6b808b;margin-top:2px">{escape(hint)}</div></div>')
+                f'<div style="font-size:var(--wfm-fs-xs);font-weight:700;letter-spacing:.05em;color:{color}">{escape(label)}</div>'
+                f'<div style="font-size:var(--wfm-fs-2xl);font-weight:750;color:#1f4456;margin-top:6px">{escape(value)}</div><div style="font-size:var(--wfm-fs-sm);color:#6b808b;margin-top:2px">{escape(hint)}</div></div>')
     cards=('<div style="display:flex;gap:12px;flex-wrap:wrap;margin:4px 0 14px">'
            +card('PERSONEL',str(person.get('full_name') or '—'),f"Sicil {person.get('sicil_no') or person.get('employee_id')}",'#0b87a0')
            +card('SEÇİLİ TARİH ARALIĞI',f'{start:%d.%m.%Y} – {end:%d.%m.%Y}',f'{(end-start).days+1} gün','#8a55d4')
@@ -593,15 +593,15 @@ def _roster_rows_html(person,start,end,rows,day_names):
         chips=''.join(f'<span class="rr-chip" style="color:{STATUS_COLORS.get(x["kind"],"#66869c")};border-color:{STATUS_COLORS.get(x["kind"],"#66869c")}40;background:{STATUS_COLORS.get(x["kind"],"#66869c")}0f"><b>{escape(x["kind"])}</b> {pd.Timestamp(x["start"]):%H:%M}–{pd.Timestamp(x["end"]):%H:%M}</span>' for x in sorted(r['statuses'],key=lambda x:x['start'])) or '<span class="rr-none">—</span>'
         body.append(f'<tr{" class=rr-weekend" if weekend else ""}><td class="rr-date">{d:%d.%m.%Y}</td><td>{escape(day_names[d.weekday()])}</td><td>{shift}</td><td class="rr-status">{chips}</td></tr>')
     css=('<style>.rr-wrap{border:1px solid #dae5ee;border-radius:16px;overflow:auto;max-height:680px;box-shadow:0 5px 20px #173e5008}'
-         '.rr-table{width:100%;border-collapse:separate;border-spacing:0;font-size:13px}'
+         '.rr-table{width:100%;border-collapse:separate;border-spacing:0;font-size:var(--wfm-fs-md)}'
          '.rr-table th{background:#edf5f8;color:#254c61;text-align:left;padding:11px 14px;position:sticky;top:0;z-index:1;font-weight:700;border-bottom:1px solid #dce7ed}'
          '.rr-table td{padding:9px 14px;border-bottom:1px solid #eff3f7;color:#2c4b5b;vertical-align:middle}'
          '.rr-table tr.rr-weekend td{background:#fafbfd}.rr-date{font-weight:650;white-space:nowrap}'
          '.rr-shift{display:inline-block;padding:5px 11px;border:1px solid;border-radius:9px;font-weight:700;white-space:nowrap}'
-         '.rr-hours{margin-left:8px;font-size:11.5px;color:#6b808b}'
+         '.rr-hours{margin-left:8px;font-size:var(--wfm-fs-xs);color:#6b808b}'
          '.rr-off{display:inline-block;padding:5px 11px;border-radius:9px;background:#f1f4f7;color:#7d8f99;font-weight:650}'
-         '.rr-status{display:flex;flex-wrap:wrap;gap:6px}.rr-chip{display:inline-block;padding:3px 9px;border:1px solid;border-radius:999px;font-size:12px;white-space:nowrap}'
+         '.rr-status{display:flex;flex-wrap:wrap;gap:6px}.rr-chip{display:inline-block;padding:3px 9px;border:1px solid;border-radius:999px;font-size:var(--wfm-fs-sm);white-space:nowrap}'
          '.rr-none{color:#a7b5bd}</style>')
-    return (css+cards+'<div style="font-size:17px;font-weight:750;color:#24485a;margin:4px 0 8px">Vardiya Tablosu</div>'
+    return (css+cards+'<h3>Vardiya Tablosu</h3>'  # ortak başlık stili (ortak/tema.py)
             '<div class="rr-wrap"><table class="rr-table"><thead><tr><th style="width:120px">Tarih</th><th style="width:110px">Gün</th><th style="width:230px">Vardiya</th><th>Statü kullanımı</th></tr></thead>'
             f'<tbody>{"".join(body)}</tbody></table></div>')

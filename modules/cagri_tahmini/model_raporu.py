@@ -55,8 +55,8 @@ def _render_metric_cards(r2: float, mae: float, rmse: float):
         st.markdown(
             f"""
             <div style="{box_style.format(color=color)}">
-                <p style="margin:0; font-size:14px; color:#000;">R²</p>
-                <p style="margin:0; font-size:22px; font-weight:bold; color:#000;">{r2:.3f}</p>
+                <p style="margin:0; font-size:var(--wfm-fs-base); color:#000;">R²</p>
+                <p style="margin:0; font-size:var(--wfm-fs-2xl); font-weight:bold; color:#000;">{r2:.3f}</p>
             </div>
             """,
             unsafe_allow_html=True,
@@ -65,8 +65,8 @@ def _render_metric_cards(r2: float, mae: float, rmse: float):
         st.markdown(
             f"""
             <div style="{box_style.format(color='#6fa8dc')}">
-                <p style="margin:0; font-size:14px; color:#000;">MAE</p>
-                <p style="margin:0; font-size:22px; font-weight:bold; color:#000;">{mae:.3f}</p>
+                <p style="margin:0; font-size:var(--wfm-fs-base); color:#000;">MAE</p>
+                <p style="margin:0; font-size:var(--wfm-fs-2xl); font-weight:bold; color:#000;">{mae:.3f}</p>
             </div>
             """,
             unsafe_allow_html=True,
@@ -75,8 +75,8 @@ def _render_metric_cards(r2: float, mae: float, rmse: float):
         st.markdown(
             f"""
             <div style="{box_style.format(color='#8e7cc3')}">
-                <p style="margin:0; font-size:14px; color:#000;">RMSE</p>
-                <p style="margin:0; font-size:22px; font-weight:bold; color:#000;">{rmse:.3f}</p>
+                <p style="margin:0; font-size:var(--wfm-fs-base); color:#000;">RMSE</p>
+                <p style="margin:0; font-size:var(--wfm-fs-2xl); font-weight:bold; color:#000;">{rmse:.3f}</p>
             </div>
             """,
             unsafe_allow_html=True,
@@ -411,9 +411,9 @@ def render():
         box-shadow:0 2px 10px rgba(0,0,0,0.04);
         height:100%;
     ">
-        <div style="font-size:13px; opacity:0.75; margin-bottom:6px;">{title}</div>
-        <div style="font-size:26px; font-weight:700; line-height:1;">{value}</div>
-        <div style="font-size:12px; opacity:0.70; margin-top:8px;">{sub}</div>
+        <div style="font-size:var(--wfm-fs-md); opacity:0.75; margin-bottom:6px;">{title}</div>
+        <div style="font-size:var(--wfm-fs-3xl); font-weight:700; line-height:1;">{value}</div>
+        <div style="font-size:var(--wfm-fs-sm); opacity:0.70; margin-top:8px;">{sub}</div>
     </div>
     """
 
@@ -510,21 +510,21 @@ def render():
     with col1:
         st.metric("±%5 içinde", f"{within_5:.1f}%")
         st.markdown(
-            f"<div style='font-size:13px; opacity:0.7;'>{count_5:,} / {n_total:,} kayıt</div>",
+            f"<div style='font-size:var(--wfm-fs-md); opacity:0.7;'>{count_5:,} / {n_total:,} kayıt</div>",
             unsafe_allow_html=True,
         )
 
     with col2:
         st.metric("±%10 içinde", f"{within_10:.1f}%")
         st.markdown(
-            f"<div style='font-size:13px; opacity:0.7;'>{count_10:,} / {n_total:,} kayıt</div>",
+            f"<div style='font-size:var(--wfm-fs-md); opacity:0.7;'>{count_10:,} / {n_total:,} kayıt</div>",
             unsafe_allow_html=True,
         )
 
     with col3:
         st.metric("±%20 içinde", f"{within_20:.1f}%")
         st.markdown(
-            f"<div style='font-size:13px; opacity:0.7;'>{count_20:,} / {n_total:,} kayıt</div>",
+            f"<div style='font-size:var(--wfm-fs-md); opacity:0.7;'>{count_20:,} / {n_total:,} kayıt</div>",
             unsafe_allow_html=True,
         )
     # Tarih & Gün kolonlarını report_df'e ekle (daily_agg için gerekli)

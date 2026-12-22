@@ -34,6 +34,7 @@ def _manual_form(state,result,context):
             picked=[eid for eid,e in people.items() if e['work_type'] in groups]
             st.caption(f'{len(picked)} personel seçildi. Dolu günler korunur; yalnızca kurallara uygun boş günler yerleştirilir.')
         else:
+            if 'manual_people_v2' in state:state['manual_people_v2']=[eid for eid in state['manual_people_v2'] if eid in people]
             picked=st.multiselect('Yerleştirilecek personeller',list(people),format_func=lambda eid:f"{people[eid].get('full_name',eid)} · {WORK_LABELS.get(people[eid].get('work_type'),'')}",key='manual_people_v2')
         kind=st.selectbox('Kayıt türü',['WORK','OFF',*LEAVE_LABELS,'GECE','MESAI'],format_func=lambda k:SHIFT_LABELS[k],key='manual_kind_v2')
         if kind=='GECE':st.caption('Seçtiğin gün gece vardiyasının çıkış sabahıdır.')
@@ -66,6 +67,33 @@ def _manual_form(state,result,context):
             edit_shifts(state,additions)
             state['shift_notice']=f'{len(additions)} kayıt yerleştirildi. Dolu veya kurala aykırı günler korunarak atlandı.'
             st.rerun()
+
+
+def _pending_manual(state,result):
+    """Çağrı kapasitesinden hariç tutulan personelin elle girilmesi gereken günleri."""
+    from html import escape
+    from ortak.vardiya_kosullari import manual_pending
+    from ortak.cagri_tahmin_servisi import DAY_NAMES
+    pending=manual_pending(result.get('plan',[]))
+    if not pending:return
+    names={str(p['employee_id']):p for p in result['staff']}
+    by_person={}
+    for row in pending:by_person.setdefault(str(row['employee_id']),[]).append(pd.Timestamp(row['date']))
+    with st.container(border=True):
+        st.markdown(f'<div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:center">'
+                    f'<b style="font-size:var(--wfm-fs-lg);color:#9a3d2f">Bekleyen elle vardiya · {len(by_person)} personel · {len(pending)} gün</b>'
+                    f'<span style="padding:3px 10px;border-radius:999px;background:#fde8e4;color:#9a3d2f;font-size:var(--wfm-fs-xs);font-weight:700">Yayından önce zorunlu</span></div>'
+                    '<div class="wfm-note" style="margin-top:6px">Bu personel Mesai Kuralları\'nda çağrı kapasitesinden hariç tutulduğu için çalışma günlerine otomatik vardiya yazılmaz. '
+                    'Aşağıdaki formdan bu günlere vardiya ya da OFF gir; tamamlanmadan plan yayınlanamaz.</div>',unsafe_allow_html=True)
+        for eid,days in by_person.items():
+            person=names.get(eid,{});label=escape(str(person.get('full_name',eid)))
+            text=', '.join(f'{d:%d.%m} {DAY_NAMES[d.weekday()][:3]}' for d in sorted(days))
+            left,right=st.columns([4,1.2],vertical_alignment='center')
+            left.markdown(f'<b>{label}</b> <small style="color:#6b808b">· {len(days)} gün</small><br><small style="color:#6b808b">{escape(text)}</small>',unsafe_allow_html=True)
+            if right.button('Forma ekle',key=f'pending_pick_{eid}',use_container_width=True):
+                state['manual_pick_mode']='Personel seç'
+                state['manual_people_v2']=list(dict.fromkeys([*state.get('manual_people_v2',[]),eid]))
+                st.rerun()
 
 
 def _record_table(rows):
@@ -115,6 +143,7 @@ def render():
     from ortak.donem_kilitleri import render_guard
     coverage_summary(result)
     if not render_guard(state):return
+    _pending_manual(state,result)
     _manual_form(state,result,context)
     # Dil planının sayacını değiştirmeden kapsam dışı manuel kayıtları da takvimde göster.
     present={str(p['employee_id']) for p in result['staff']}

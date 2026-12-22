@@ -144,13 +144,13 @@ PROFILE_LIST_CSS='''<style>
 .st-key-profile_list [data-testid="stMarkdownContainer"]{margin:0!important}
 .st-key-profile_list [data-testid="stColumn"]>div{justify-content:center!important}
 [class*="st-key-profile_row_"] [data-testid="stCheckbox"] label{margin:0!important;padding:0!important;min-height:0!important}
-.wfm-pl-head{font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#7a919c;line-height:20px;padding:2px 0 6px}
+.wfm-pl-head{font-size:var(--wfm-fs-xs);font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#7a919c;line-height:20px;padding:2px 0 6px}
 .wfm-pl-head.btn{text-align:center}
-.wfm-pl-name{display:flex;align-items:center;gap:8px;font-size:14px;line-height:20px;font-weight:650;color:#24485a;overflow-wrap:anywhere}
-.wfm-pl-meta{font-size:13px;line-height:20px;color:#5f7884;font-variant-numeric:tabular-nums}
-.wfm-pl-badge{flex:none;padding:0 8px;border-radius:999px;background:#d9f1e7;color:#1f7a5c;font-size:11px;line-height:18px;font-weight:700}
+.wfm-pl-name{display:flex;align-items:center;gap:8px;font-size:var(--wfm-fs-base);line-height:20px;font-weight:650;color:#24485a;overflow-wrap:anywhere}
+.wfm-pl-meta{font-size:var(--wfm-fs-md);line-height:20px;color:#5f7884;font-variant-numeric:tabular-nums}
+.wfm-pl-badge{flex:none;padding:0 8px;border-radius:999px;background:#d9f1e7;color:#1f7a5c;font-size:var(--wfm-fs-xs);line-height:18px;font-weight:700}
 [class*="st-key-profile_row_"] div.stButton>button{min-height:30px!important;height:30px!important;padding:0 10px!important;border-radius:8px!important;background:#fff!important;border:1px solid #bcd9e2!important;color:#1f6f82!important;box-shadow:none!important;display:flex!important;align-items:center!important;justify-content:center!important}
-[class*="st-key-profile_row_"] div.stButton>button p{display:block!important;font-size:13px!important;font-weight:600!important;line-height:20px!important;margin:0!important}
+[class*="st-key-profile_row_"] div.stButton>button p{display:block!important;font-size:var(--wfm-fs-md)!important;font-weight:600!important;line-height:20px!important;margin:0!important}
 [class*="st-key-profile_row_"] div.stButton>button:hover{background:#eaf5f8!important;border-color:#7fb9c7!important;transform:none!important}
 [class*="st-key-profile_row_"] div.stButton>button:disabled{background:#2f9e7a!important;border-color:#2f9e7a!important;color:#fff!important;opacity:1!important;cursor:default!important}
 [class*="st-key-profile_row_"] div.stButton>button:disabled p{color:#fff!important}

@@ -78,7 +78,7 @@ class AdditionalPhase7Tests(Base):
   df=demand(slots=range(15,39),count=3);df.loc[df.Slot<17,'Planlanan Agent']=0
   result=generate_plan(people,df,r,['akademi','fulltime','dis_kaynak'],DAY,DAY);self.assertEqual(sum(x.get('start')=='07:00' for x in result['plan']),3)
  def test_night_meal_counts_next_day_coverage(self):
-  from ortak.statuler import defaults,meal_plan
+  from ortak.statuler import meal_plan;from statu_sabitleri import legacy_defaults as defaults
   cfg=dict(defaults(),enabled=True);cfg['groups']['fulltime'].update(after_start=3,before_start=6)
   a=demand(slots=range(1,49));b=a.copy();b['Tarih']=DAY+timedelta(days=1);coverage=pd.concat([a,b],ignore_index=True);coverage['İhtiyaç']=1;coverage['Atanan']=3;coverage['Eksik']=0;coverage['Fazla']=2
   meals,out,issues=meal_plan({'status_rules':cfg},[row(start='22:00',end='07:00')],coverage,[emp()]);self.assertFalse(issues);self.assertAlmostEqual(out['Mola kaybı'].sum(),2.);self.assertEqual(pd.Timestamp(next(x for x in meals if x['kind']=='Yemek')['start']).date(),DAY+timedelta(days=1))
@@ -104,7 +104,7 @@ class CapacityTests(Base):
   from modules.mesai_plani.personel_ihtiyaci import erlang_c_metrics_for_m
   calls=inverse_erlang(20);self.assertGreater(calls,0);_,sl,occ=erlang_c_metrics_for_m(calls,300,1800,20,20);self.assertGreaterEqual(sl,.8-1e-8);self.assertLessEqual(occ,.85+1e-8)
  def test_meals_fit_night_shift_and_reduce_coverage(self):
-  from ortak.statuler import meal_plan,defaults
+  from ortak.statuler import meal_plan;from statu_sabitleri import legacy_defaults as defaults
   s={'status_rules':dict(defaults(),enabled=True)};coverage=demand(slots=range(1,49));coverage['İhtiyaç']=1;coverage['Atanan']=3;coverage['Eksik']=0;coverage['Fazla']=2
   meals,result,issues=meal_plan(s,[row(code='GECE',start='00:00',end='08:00')],coverage,[emp()]);self.assertFalse(issues);self.assertEqual(len([x for x in meals if x['kind']=='Yemek']),1);self.assertTrue(all(pd.Timestamp(x['end'])<=pd.Timestamp(DAY)+pd.Timedelta(hours=8) for x in meals));self.assertAlmostEqual(result['Mola kaybı'].sum(),3.)
  def test_class_default_buffer_and_transport(self):

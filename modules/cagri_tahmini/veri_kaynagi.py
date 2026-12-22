@@ -304,7 +304,7 @@ def render():
     # Temel Bilgiler ve Önizleme  (ARTIK active_df ÜZERİNDEN)
     # ---------------------------------------------------------------------------------------------------
     st.markdown("---")
-    st.header("📋 Temel Bilgiler")
+    st.subheader("📋 Temel Bilgiler")
 
     rows = int(active_df.shape[0])
     cols = int(active_df.shape[1])

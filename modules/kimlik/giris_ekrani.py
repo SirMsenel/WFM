@@ -203,7 +203,7 @@ def require_login(_api_get, _api_post):
             display: flex;
             align-items: center;
             justify-content: center;
-            font-size: 40px;
+            font-size: var(--wfm-fs-4xl);
             color: white;
             background:
                 radial-gradient(circle at 30% 30%, rgba(255,255,255,0.34), transparent 32%),

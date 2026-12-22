@@ -39,7 +39,7 @@ def render_detail(req,key):
     from html import escape
     cards=[('Durum',req.get('status','—'),'#16786a'),('Değerlendirme aşaması',stage(req),'#5d56a8'),('Talep eden',req.get('created_by_name') or req.get('created_by',''),'#276a94')]
     for col,(label,value,color) in zip(st.columns(3),cards):
-        col.markdown(f'<div style="height:124px;border:1px solid #dce6ed;border-top:4px solid {color};border-radius:16px;padding:15px;background:#f9fbfd;box-sizing:border-box"><div style="color:{color};font-weight:700;font-size:13px;margin-bottom:12px">{escape(label)}</div><div style="font-size:17px;font-weight:600;color:#203b4b;overflow-wrap:anywhere;max-height:66px;overflow:auto;line-height:1.3">{escape(str(value))}</div></div>',unsafe_allow_html=True)
+        col.markdown(f'<div style="height:124px;border:1px solid #dce6ed;border-top:4px solid {color};border-radius:16px;padding:15px;background:#f9fbfd;box-sizing:border-box"><div style="color:{color};font-weight:700;font-size:var(--wfm-fs-md);margin-bottom:12px">{escape(label)}</div><div style="font-size:var(--wfm-fs-xl);font-weight:600;color:#203b4b;overflow-wrap:anywhere;max-height:66px;overflow:auto;line-height:1.3">{escape(str(value))}</div></div>',unsafe_allow_html=True)
     fields=[('Kayıt numarası',req['id'])]
     if req.get('condition_label'):fields.append(('Saat koşulu',req['condition_label']))
     if req.get('submitted_by_role')=='tl':fields.append(('İleten takım lideri',req['submitted_by']))
@@ -91,7 +91,7 @@ def render_center(audience='all', key='requests'):
     pending = [r for r in items if not is_terminal(r)]
     from html import escape
     stats=[('Bekleyen',len(pending),'#b6812c'),('Onaylanan',sum(r.get('status') in {'Uygulandı','Onaylandı'} and is_terminal(r) for r in items),'#19856f'),('Reddedilen',sum(r.get('status')=='Reddedildi' for r in items),'#ba626c')]
-    st.markdown('<div style="display:flex;flex-wrap:wrap;gap:9px;margin:10px 0">'+''.join(f'<span style="background:{color}0d;color:{color};border:1px solid {color}33;border-radius:30px;padding:8px 16px;font-size:13px">{label} <b style="margin-left:12px">{count}</b></span>' for label,count,color in stats)+'</div>',unsafe_allow_html=True)
+    st.markdown('<div style="display:flex;flex-wrap:wrap;gap:9px;margin:10px 0">'+''.join(f'<span style="background:{color}0d;color:{color};border:1px solid {color}33;border-radius:30px;padding:8px 16px;font-size:var(--wfm-fs-md)">{label} <b style="margin-left:12px">{count}</b></span>' for label,count,color in stats)+'</div>',unsafe_allow_html=True)
     filter_col,search_col=st.columns([1.6,1])
     category = filter_col.segmented_control('Göster',['Bekleyen kayıtlar','Sonuçlanan kayıtlar','Tüm kayıtlar'],default='Bekleyen kayıtlar',key=key+'_category')
     search = search_col.text_input('Kayıt ara',placeholder='Personel, talep türü veya kayıt numarası',key=key+'_search')

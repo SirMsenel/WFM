@@ -28,14 +28,15 @@ def render_academic_browser(state):
     a,b=st.columns([2,1])
     query=a.text_input('Ders ve sınav kayıtlarında personel ara',placeholder='Ad soyad veya takım lideri',key='academic_staff_search')
     kinds=['Dersler','Sınavlar','Bayram']
-    kind=st.segmented_control('Okul bilgisi',kinds,default='Dersler',key='academic_staff_kind',label_visibility='collapsed') or 'Dersler'
+    with st.container(key='academic_staff_kind_section_tabs'):
+        kind=st.segmented_control('Okul bilgisi',kinds,default='Dersler',key='academic_staff_kind',label_visibility='collapsed') or 'Dersler'
     rows=[r for r in data[kind] if not query or query.casefold() in ' '.join(str(v) for v in r.values()).casefold()]
     if not rows:st.info('Bu kapsamda kayıt bulunamadı.');return
     grouped={}
     for r in rows:grouped.setdefault((r['Kullanıcı adı'],r['Dönem']),[]).append(r)
     pages=max(1,ceil(len(grouped)/8));page=b.number_input('Sayfa',min_value=1,max_value=pages,value=1,key='school_cards_page_'+kind)
     selected=list(grouped.values())[(page-1)*8:page*8]
-    st.markdown('<style>.school-card{border:1px solid #dce6ee;border-radius:18px;overflow:hidden;margin:14px 0;background:#fff}.school-person{padding:16px 18px;background:#f2f7fb;display:flex;justify-content:space-between;color:#244756;font-weight:700}.school-week{display:grid;grid-template-columns:repeat(7,minmax(110px,1fr));overflow-x:auto}.school-day{padding:10px;border-right:1px solid #edf1f5;min-height:115px}.school-day-title{font-size:12px;font-weight:700;color:#5e7584;margin-bottom:10px}.school-event{border-left:3px solid #6c85c6;border-radius:8px;padding:9px;background:#edf2fc;margin:7px 0;font-size:12px;color:#304d70}.school-event b{display:block;margin-top:5px}</style>',unsafe_allow_html=True)
+    st.markdown('<style>.school-card{border:1px solid #dce6ee;border-radius:18px;overflow:hidden;margin:14px 0;background:#fff}.school-person{padding:16px 18px;background:#f2f7fb;display:flex;justify-content:space-between;color:#244756;font-weight:700}.school-week{display:grid;grid-template-columns:repeat(7,minmax(110px,1fr));overflow-x:auto}.school-day{padding:10px;border-right:1px solid #edf1f5;min-height:115px}.school-day-title{font-size:var(--wfm-fs-sm);font-weight:700;color:#5e7584;margin-bottom:10px}.school-event{border-left:3px solid #6c85c6;border-radius:8px;padding:9px;background:#edf2fc;margin:7px 0;font-size:var(--wfm-fs-sm);color:#304d70}.school-event b{display:block;margin-top:5px}</style>',unsafe_allow_html=True)
     for entries in selected:
         header='<div class="school-person"><span>'+escape(entries[0]['Personel'])+'</span><small>'+escape(str(entries[0]['Dönem']))+'</small></div>'
         if kind=='Dersler':

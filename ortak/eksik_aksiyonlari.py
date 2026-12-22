@@ -62,8 +62,8 @@ def _suggestion_card(column,details):
     from html import escape
     card=column.container(border=True)
     left,right=card.columns([1.5,1],gap='small')
-    left.markdown(f'<strong>{escape(str(details["Personel"]))}</strong><div style="font-size:18px;font-weight:700;color:#276572">{escape(details["Yeni saat"])}</div>',unsafe_allow_html=True)
-    right.markdown(f'<div style="width:100%;height:38px;display:grid;place-items:center;background:#e8f2f4;color:#315f68;border-radius:9px;font-size:13px;font-weight:650">{escape(str(details["Grup"]))}</div>',unsafe_allow_html=True)
+    left.markdown(f'<strong>{escape(str(details["Personel"]))}</strong><div style="font-size:var(--wfm-fs-xl);font-weight:700;color:#276572">{escape(details["Yeni saat"])}</div>',unsafe_allow_html=True)
+    right.markdown(f'<div style="width:100%;height:38px;display:grid;place-items:center;background:#e8f2f4;color:#315f68;border-radius:9px;font-size:var(--wfm-fs-md);font-weight:650">{escape(str(details["Grup"]))}</div>',unsafe_allow_html=True)
     card.caption(' · '.join(str(details[k]) for k in ('Aksiyon','Kural') if details.get(k)))
     if 'Kapatılacak personel-saat' in details:card.caption(f"{details['Kapatılacak personel-saat']:.1f} kişi-saat açık")
     return card,right
@@ -94,12 +94,12 @@ def _range_suggestions(st,key,day,selected,groups,slot_label,limit=6):
             accent=palette[index%len(palette)];active=chosen==(block['first'],block['last'])
             with col.container(border=True):
                 st.markdown(
-                    f'<div style="display:flex;justify-content:space-between;align-items:center;color:{accent};font-size:12px;font-weight:700">'
+                    f'<div style="display:flex;justify-content:space-between;align-items:center;color:{accent};font-size:var(--wfm-fs-sm);font-weight:700">'
                     f'<span>{escape(stamp.strftime("%d.%m.%Y"))} · {escape(DAY_NAMES[stamp.weekday()])}</span>'
                     f'<span style="padding:2px 8px;border-radius:999px;background:{accent}18">{index+1}. öncelik</span></div>'
                     f'<div style="margin-top:8px;padding:10px;border-radius:12px;background:#fff;border:1px solid {accent}33;text-align:center">'
-                    f'<div style="font-size:20px;font-weight:800;color:#294c5b;font-variant-numeric:tabular-nums">{escape(block["label"])}</div>'
-                    f'<div style="font-size:11px;color:{accent};font-weight:700;margin-top:2px">{block["hours"]:.1f} kişi-saat açık · en yoğun {block["peak"]} kişi</div></div>',
+                    f'<div style="font-size:var(--wfm-fs-2xl);font-weight:800;color:#294c5b;font-variant-numeric:tabular-nums">{escape(block["label"])}</div>'
+                    f'<div style="font-size:var(--wfm-fs-xs);color:{accent};font-weight:700;margin-top:2px">{block["hours"]:.1f} kişi-saat açık · en yoğun {block["peak"]} kişi</div></div>',
                     unsafe_allow_html=True)
                 if st.button('Seçili aralık' if active else 'Bu aralığı seç',key=f'{key}_pick_{day}_{block["first"]}_{block["last"]}',
                              use_container_width=True,disabled=active,type='secondary'):

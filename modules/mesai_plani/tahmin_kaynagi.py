@@ -109,8 +109,8 @@ def _render_analysis():
             st.markdown(
                 f"""
                 <div style="text-align:center;">
-                    <div style="font-size:16px; font-weight:600;">🧠 Model</div>
-                    <div style="font-size:26px; font-weight:800; margin-top:6px;">
+                    <div style="font-size:var(--wfm-fs-lg); font-weight:600;">🧠 Model</div>
+                    <div style="font-size:var(--wfm-fs-3xl); font-weight:800; margin-top:6px;">
                         {meta["model_name"]}
                     </div>
                 </div>
@@ -122,8 +122,8 @@ def _render_analysis():
             st.markdown(
                 f"""
                 <div style="text-align:center;">
-                    <div style="font-size:16px; font-weight:600;">🗓️ Tahmin aralığı</div>
-                    <div style="font-size:26px; font-weight:800; margin-top:6px;">
+                    <div style="font-size:var(--wfm-fs-lg); font-weight:600;">🗓️ Tahmin aralığı</div>
+                    <div style="font-size:var(--wfm-fs-3xl); font-weight:800; margin-top:6px;">
                         {meta["horizon"]}
                     </div>
                 </div>
@@ -137,8 +137,8 @@ def _render_analysis():
             st.markdown(
                 f"""
                 <div style="text-align:center;">
-                    <div style="font-size:16px; font-weight:600;">🗓️ Başlangıç</div>
-                    <div style="font-size:26px; font-weight:800; margin-top:6px;">
+                    <div style="font-size:var(--wfm-fs-lg); font-weight:600;">🗓️ Başlangıç</div>
+                    <div style="font-size:var(--wfm-fs-3xl); font-weight:800; margin-top:6px;">
                         {meta['start']}
                     </div>
                 </div>
@@ -150,8 +150,8 @@ def _render_analysis():
             st.markdown(
                 f"""
                 <div style="text-align:center;">
-                    <div style="font-size:16px; font-weight:600;">🗓️ Bitiş</div>
-                    <div style="font-size:26px; font-weight:800; margin-top:6px;">
+                    <div style="font-size:var(--wfm-fs-lg); font-weight:600;">🗓️ Bitiş</div>
+                    <div style="font-size:var(--wfm-fs-3xl); font-weight:800; margin-top:6px;">
                         {meta['end']}
                     </div>
                 </div>
@@ -163,8 +163,8 @@ def _render_analysis():
             st.markdown(
                 f"""
                 <div style="text-align:center;">
-                    <div style="font-size:16px; font-weight:600;">📦 Gün</div>
-                    <div style="font-size:26px; font-weight:800; margin-top:6px;">
+                    <div style="font-size:var(--wfm-fs-lg); font-weight:600;">📦 Gün</div>
+                    <div style="font-size:var(--wfm-fs-3xl); font-weight:800; margin-top:6px;">
                         {len(df):,}
                     </div>
                 </div>

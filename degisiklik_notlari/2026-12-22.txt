@@ -1,0 +1,82 @@
+WFM — 22 Aralık 2026 değişiklik notları
+=======================================
+Kapsam: bdc8704 (21.12.2026) commit'inden sonraki tüm değişiklikler.
+
+1) VARDİYA KURALLARI EKRANI
+---------------------------
+- Yıllık izin hakediş kuralları "Vardiya Kuralları" altında kendi alt bölümüne
+  (Yıllık İzin Kuralları) taşındı; grup bazında kullanım kriterleri tanımlanabiliyor
+  (modules/yillik_izin_kurallari.py — yeni dosya).
+- Kapasite ve ek mesai kutuları 3+1 yerine 2-2 dağılıyor.
+- "Çağrı kapasitesinden hariç tutulanlar" kutusu sadeleşti: yalnızca hariç tutma
+  seçimi var.
+
+2) ELLE VARDİYA ZORUNLULUĞU (çağrı kapasitesinden hariç tutulan personel)
+------------------------------------------------------------------------
+- Motor bu kişiler için kendiliğinden çalışma günü yazmaz; "elle vardiya bekliyor"
+  yer tutucusu ve uyarı üretir (vardiya_motoru.py, vardiya_kosullari.py).
+- Vardiya Saatleri ekranında "Bekleyen elle vardiya" kartı ve "Forma ekle"
+  düğmeleri var.
+- Takvimde "Elle vardiya bekliyor ⚠" etiketi görünür.
+- Elle vardiyası yazılmamış kişi varken plan yayınlanamaz (yayin_servisi.py).
+
+3) YURT VE ULAŞIM KISITI
+-----------------------
+- Yurt giriş saati artık vardiyayı etkiliyor: kapalı aralık "giriş saati − yurda
+  dönüş süresi" ile başlıyor (planlama_verileri.py).
+- Çakışma mesajı: "Ders/sınav, ulaşım veya yurt giriş saati kısıtıyla çakışıyor".
+- Ders programı ekranındaki yardım metni güncellendi.
+
+4) STATÜ KURALLARI — MOLA VE YEMEK
+---------------------------------
+- Varsayılan yemek: Full Time 60 dk (Cuma 90), Dış kaynak 30 dk (Cuma 75),
+  Akademi yemek yok.
+- Çalışma süresine göre toplam mola hakkı her grup (Full Time, Akademi,
+  Dış kaynak) için ayrı kutuda; saat aralıkları gruplar arasında farklı olabilir.
+- Her satırda alt ve üst sınır ayrı kutu; her sınır için dahil (≥, ≤) ya da
+  dahil değil (>, <) seçilir; ∞ üst sınır yok demektir. Varsayılan:
+      ≥ 0  – < 3   : 20 dk
+      ≥ 3  – ≤ 5   : 30 dk
+      > 5  – < 7   : 35 dk
+      ≥ 7  – ≤ 9   : 40 dk
+      > 9  – ∞     : 50 dk
+- Aralıklarda boşluk ya da çakışma varsa kutunun altında uyarı çıkar ve kural
+  kaydedilmez. Satır silme (×) ve "Yeni aralık" düğmeleri var.
+- Dahil/hariç bilgisi olmayan eski kayıtlar eskisi gibi çalışır
+  (alt sınır hariç, üst sınır dahil).
+
+5) ORTAK TEMA, BAŞLIKLAR VE DUYARLI GÖRÜNÜM
+-------------------------------------------
+- Yazı boyutu, köşe ve boşluk değerleri ortak/tema.py içindeki ortak
+  değişkenlerden besleniyor (43 dosyada sabit px değerleri kaldırıldı).
+- Başlık hiyerarşisi tek yerde (ortak/tema.py base_css): ekran adı büyük,
+  altındaki tüm bölüm ve alt başlıklar aynı stil. Ekranlara özel HTML başlıklar
+  ortak section_title() bileşenine bağlandı (Ajanda, Simülasyon, Mola İzleme,
+  Benim Vardiyam). Çağrı Tahmini'ndeki büyük bölüm başlıkları aynı seviyeye indi.
+- Alt bölüm seçicileri (Personel Özeti / Mesai / Yıllık İzin / Statü Kuralları,
+  Yemek / Mola / Koçluk / Cuma, Okul bilgisi) ekran bölümleriyle aynı, altı
+  çizili görünümde.
+- Dar ekran ve yakınlaştırmada kartlar ve sütunlar alt satıra geçiyor, yazı kart
+  dışına taşmıyor (kartlar, personel özeti, ajanda, talep kartı, simülasyon
+  geçmişi, Plan Dönem Seçimi gün kartları).
+
+6) GELİŞTİRME ORTAMI
+-------------------
+- .streamlit/config.toml: runOnSave = true. Kod kaydedilince açık sekmeler
+  kendiliğinden yeniden çalışır (yalnızca yerel geliştirmeyi etkiler).
+
+7) TESTLER
+---------
+- Yeni: tests/test_elle_vardiya_bekleyen.py (elle vardiya, yayın engeli, takvim,
+  mola aralıkları, boşluk/çakışma kontrolleri), tests/statu_sabitleri.py
+  (eski varsayılanlara dayanan testler için sabitler).
+- Güncellenen: test_current_phase, test_faz3, test_vardiya_kosullari ve diğerleri.
+- Sonuç: 432 test; yalnızca daha önce de başarısız olan 6 test başarısız
+  (test_daily_erlang_budget, test_december_planning, test_vardiya_kosullari
+  [pytest gerektiriyor], test_round6 x2, test_workbench x1).
+
+GÜNCELLEME NOTU
+--------------
+Veritabanı şeması değişmedi. Kayıtlı statü kurallarında mola aralıkları yeni
+dahil/hariç bilgisiyle yeniden kaydedilmelidir (eski kayıtlar eskisi gibi çalışır).
+Arayüz sunucusu yeniden başlatılınca .streamlit/config.toml devreye girer.

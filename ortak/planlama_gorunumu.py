@@ -23,11 +23,9 @@ def coverage_controls(state):
 
 
 def _ring(column,label,value,portion,color,note=''):
-    with column:
-        from html import escape
-        portion=max(0.,min(1.,portion))
-        degree=round(portion*360,1)
-        st.markdown(f'<div style="height:226px;box-sizing:border-box;font-family:inherit;padding:15px 11px;border:1px solid {color}2f;border-radius:18px;background:linear-gradient(145deg,{color}0c,#fff);text-align:center"><div style="font-weight:650;font-size:14px;min-height:38px;display:flex;align-items:center;justify-content:center;color:#315363">{escape(label)}</div><div style="width:118px;height:118px;margin:6px auto 10px;border-radius:50%;background:conic-gradient({color} 0deg {degree}deg,#e9eef2 {degree}deg 360deg);display:grid;place-items:center"><div style="width:86px;height:86px;border-radius:50%;background:#fff;display:grid;place-items:center;padding:5px;font-size:17px;font-weight:800;color:#294b5b">{escape(str(value))}</div></div><div style="font-size:11px;color:#71828b;min-height:32px">{escape(note)}</div></div>',unsafe_allow_html=True)
+    from html import escape
+    from ortak.modern_kartlar import ring_card,portion_gradient
+    column.markdown(ring_card(label,escape(str(value)),portion_gradient(portion,color),color,escape(note),min_height=226),unsafe_allow_html=True)
 
 
 def coverage_metrics(coverage):
@@ -229,13 +227,15 @@ def daily_coverage_summary(result,title='Günlük İhtiyaç Karşılama'):
     if coverage.empty:return
     st.markdown('### '+title)
     days=sorted(pd.to_datetime(coverage['Tarih']).dt.normalize().unique())
-    for offset in range(0,len(days),7):
-        current=days[offset:offset+7]
-        for col,day in zip(st.columns(len(current)),current):
-            frame=coverage[pd.to_datetime(coverage.Tarih).dt.normalize()==pd.Timestamp(day)]
-            rate=coverage_metrics(frame)['rate']
-            from ortak.cagri_tahmin_servisi import DAY_NAMES
-            _ring(col,DAY_NAMES[pd.Timestamp(day).weekday()],f'%{100*rate:.0f}',rate,'#278b83',pd.Timestamp(day).strftime('%d.%m'))
+    from html import escape
+    from ortak.cagri_tahmin_servisi import DAY_NAMES
+    from ortak.modern_kartlar import ring_card,ring_grid,portion_gradient
+    cards=[]
+    for day in days:
+        frame=coverage[pd.to_datetime(coverage.Tarih).dt.normalize()==pd.Timestamp(day)]
+        rate=coverage_metrics(frame)['rate']
+        cards.append(ring_card(DAY_NAMES[pd.Timestamp(day).weekday()],f'%{100*rate:.0f}',portion_gradient(rate,'#278b83'),'#278b83',pd.Timestamp(day).strftime('%d.%m')))
+    ring_grid(cards)
 
 
 def daily_gap_summary(result,title='Günlük Eksik ve Fazla Özeti'):
@@ -248,13 +248,17 @@ def daily_gap_summary(result,title='Günlük Eksik ve Fazla Özeti'):
     coverage=coverage[coverage['Sayaca Dahil']]
     st.markdown('### '+title)
     days=sorted(coverage['Tarih'].unique())
-    for offset in range(0,len(days),7):
-        for col,raw_day in zip(st.columns(min(7,len(days[offset:offset+7]))),days[offset:offset+7]):
-            day=pd.Timestamp(raw_day);frame=coverage[coverage['Tarih']==day]
-            need=pd.to_numeric(frame['İhtiyaç'],errors='coerce').fillna(0);assigned=frame['Karşılaştırılan personel']
-            missing=float((need-assigned).clip(lower=0).sum());excess=float((assigned-need).clip(lower=0).sum());scale=max(1.,float(need.sum())+excess)
-            missing_deg=min(360.,360*missing/scale);excess_deg=min(360.-missing_deg,360*excess/scale);end=missing_deg+excess_deg
-            col.markdown(f'<div style="min-height:215px;padding:13px 8px;border:1px solid #dce7ec;border-radius:17px;background:#fbfdfe;text-align:center"><b style="font-size:13px;color:#365a69">{escape(DAY_NAMES[day.weekday()])}</b><div style="font-size:11px;color:#71828b">{day:%d.%m.%Y}</div><div style="width:112px;height:112px;margin:9px auto;border-radius:50%;background:conic-gradient(#d66c63 0deg {missing_deg:.1f}deg,#3d9a6b {missing_deg:.1f}deg {end:.1f}deg,#e9eef2 {end:.1f}deg 360deg);display:grid;place-items:center"><div style="width:80px;height:80px;border-radius:50%;background:#fff;display:grid;place-items:center;font-size:12px;font-weight:800;color:#36515d"><span><span style="color:#b9524b">−{math.ceil(missing)}</span><br><span style="color:#2d8659">+{math.ceil(excess)}</span></span></div></div><div style="font-size:10px;color:#71828b">Kırmızı eksik · Yeşil fazla<br>30 dakikalık personel toplamı</div></div>',unsafe_allow_html=True)
+    from ortak.modern_kartlar import ring_card,ring_grid
+    cards=[]
+    for raw_day in days:
+        day=pd.Timestamp(raw_day);frame=coverage[coverage['Tarih']==day]
+        need=pd.to_numeric(frame['İhtiyaç'],errors='coerce').fillna(0);assigned=frame['Karşılaştırılan personel']
+        missing=float((need-assigned).clip(lower=0).sum());excess=float((assigned-need).clip(lower=0).sum());scale=max(1.,float(need.sum())+excess)
+        missing_deg=min(360.,360*missing/scale);excess_deg=min(360.-missing_deg,360*excess/scale);end=missing_deg+excess_deg
+        value=f'<span><span style="color:#b9524b">−{math.ceil(missing)}</span><br><span style="color:#2d8659">+{math.ceil(excess)}</span></span>'
+        gradient=f'#d66c63 0deg {missing_deg:.1f}deg,#3d9a6b {missing_deg:.1f}deg {end:.1f}deg,#e9eef2 {end:.1f}deg 360deg'
+        cards.append(ring_card(DAY_NAMES[day.weekday()],value,gradient,'#5f7f8c','Kırmızı eksik · Yeşil fazla<br>30 dakikalık personel toplamı',f'{day:%d.%m.%Y}'))
+    ring_grid(cards)
 
 
 

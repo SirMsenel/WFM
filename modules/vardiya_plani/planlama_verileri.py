@@ -302,18 +302,19 @@ def collect_inputs(state):
             until=max(until,selected)
         unavailable.setdefault(eid,[]).append((finish,until))
 
-    # Yurt sorunu olan akademi personeli en geç yurt giriş saatinden sonra çalışamaz.
+    # Yurt sorunu olan akademi personeli yurda en geç giriş saatinde varmalıdır:
+    # vardiya, giriş saatinden yurt yol süresi (dorm_hours) kadar önce biter.
     # 06:00'dan önceki saatler ertesi güne sayılır; kapalı aralık sabah 06:00'da biter.
     for user,cfg in (state.get('academic_transport') or {}).items():
         curfew=cfg.get('dorm_curfew') if cfg.get('dorm') else None
         if not curfew or user in excluded or user not in lookup:continue
-        try:limit=time.fromisoformat(str(curfew))
-        except ValueError:
+        try:limit=time.fromisoformat(str(curfew));travel=max(0.,float(cfg.get('dorm_hours') or 0))
+        except (TypeError,ValueError):
             problem({'employee':user},'En geç yurt giriş saati okunamadı');continue
         eid=lookup[user];next_day=limit<time(6)
         for day in pd.date_range(start-timedelta(days=1),end+timedelta(days=1)):
             base=datetime.combine(day.date(),time())
-            closed=base+timedelta(days=int(next_day),hours=limit.hour,minutes=limit.minute)
+            closed=base+timedelta(days=int(next_day),hours=limit.hour,minutes=limit.minute)-timedelta(hours=travel)
             unavailable.setdefault(eid,[]).append((closed,base+timedelta(days=1,hours=6)))
 
     changed={}

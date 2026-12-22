@@ -14,7 +14,7 @@ CSS='''<style>
 [class*="st-key-optbtn_"] div.stButton{width:auto!important}
 [class*="st-key-optcard_"] div.stButton > button,[class*="st-key-optsel_"] div.stButton > button{min-height:0!important;height:20px!important;width:auto!important;padding:0 14px!important;border-radius:6px!important;line-height:1!important;box-shadow:none!important;border-color:#cfdde4!important}
 [class*="st-key-optsel_"] div.stButton > button{background:#2f8b69!important;border-color:#2f8b69!important;color:#fff!important}
-[class*="st-key-optcard_"] div.stButton > button p,[class*="st-key-optsel_"] div.stButton > button p{font-size:11px!important;font-weight:700!important;line-height:1!important}
+[class*="st-key-optcard_"] div.stButton > button p,[class*="st-key-optsel_"] div.stButton > button p{font-size:var(--wfm-fs-xs)!important;font-weight:700!important;line-height:1!important}
 </style>'''
 
 
@@ -41,16 +41,16 @@ def option_cards(items,key,selected=None,per_row=4,button='Seç',visible_rows=No
         for col,item in zip(st.columns(per_row),items[offset:offset+per_row]):
             chosen=item['id']==selected;color=item.get('color','#168390')
             with col.container(key=('optsel_' if chosen else 'optcard_')+_safe(key)+'_'+_safe(item['id'])):
-                note=f'<div style="font-size:11.5px;color:{MUTED};margin-top:5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{escape(item["note"])}</div>' if item.get('note') else ''
+                note=f'<div style="font-size:var(--wfm-fs-xs);color:{MUTED};margin-top:5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{escape(item["note"])}</div>' if item.get('note') else ''
                 # İsteğe bağlı: kicker (başlık üstü küçük etiket) ve badge (dakika kutusu yerine metin, ör. talep durumu).
-                kicker=f'<div style="font-size:11.5px;font-weight:700;color:{color};margin-bottom:3px">{escape(item["kicker"])}</div>' if item.get('kicker') else ''
+                kicker=f'<div style="font-size:var(--wfm-fs-xs);font-weight:700;color:{color};margin-bottom:3px">{escape(item["kicker"])}</div>' if item.get('kicker') else ''
                 badge=escape(item['badge']) if item.get('badge') else f'{item["minutes"]:.0f} dk'
                 if item.get('chip'):
                     # Statü kartı düzeni: üstte tür ve durum, altında saat ve küçük not; sola yaslı ve alçak.
-                    st.markdown(f'<div><div style="display:flex;justify-content:space-between;align-items:center;gap:6px;font-size:12px"><span style="color:{color};font-weight:700;white-space:nowrap"><i style="display:inline-block;width:7px;height:7px;border-radius:50%;background:{color};margin-right:6px;vertical-align:1px"></i>{escape(item.get("kicker",""))}</span>'
-                                f'<span style="padding:1px 7px;border-radius:6px;background:{color}14;color:{color};font-size:10.5px;font-weight:700;white-space:nowrap">{badge}</span></div>'
-                                f'<div style="font-size:15px;font-weight:700;color:{INK};margin-top:3px;white-space:nowrap">{escape(item["title"])}</div>{note}</div>',unsafe_allow_html=True)
-                else:st.markdown(f'<div style="text-align:center">{kicker}<div style="font-size:15px;font-weight:750;color:{INK};white-space:nowrap">{escape(item["title"])}</div>'
-                            f'<span style="display:inline-block;margin-top:5px;padding:1px 8px;border-radius:6px;background:{color}14;border:1px solid {color}33;color:{color};font-size:11px;font-weight:700">{badge}</span>{note}</div>',unsafe_allow_html=True)
+                    st.markdown(f'<div><div style="display:flex;justify-content:space-between;align-items:center;gap:6px;font-size:var(--wfm-fs-sm)"><span style="color:{color};font-weight:700;white-space:nowrap"><i style="display:inline-block;width:7px;height:7px;border-radius:50%;background:{color};margin-right:6px;vertical-align:1px"></i>{escape(item.get("kicker",""))}</span>'
+                                f'<span style="padding:1px 7px;border-radius:6px;background:{color}14;color:{color};font-size:var(--wfm-fs-2xs);font-weight:700;white-space:nowrap">{badge}</span></div>'
+                                f'<div style="font-size:var(--wfm-fs-lg);font-weight:700;color:{INK};margin-top:3px;white-space:nowrap">{escape(item["title"])}</div>{note}</div>',unsafe_allow_html=True)
+                else:st.markdown(f'<div style="text-align:center">{kicker}<div style="font-size:var(--wfm-fs-lg);font-weight:750;color:{INK};white-space:nowrap">{escape(item["title"])}</div>'
+                            f'<span style="display:inline-block;margin-top:5px;padding:1px 8px;border-radius:6px;background:{color}14;border:1px solid {color}33;color:{color};font-size:var(--wfm-fs-xs);font-weight:700">{badge}</span>{note}</div>',unsafe_allow_html=True)
                 if st.button('✓ Seçildi' if chosen else button,key='optbtn_'+_safe(key)+'_'+_safe(item['id']),type='primary' if chosen else 'secondary'):clicked=item['id']
     return clicked

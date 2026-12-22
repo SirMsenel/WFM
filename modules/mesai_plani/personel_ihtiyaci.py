@@ -132,14 +132,14 @@ def _shrinkage_summary(overall,synthetic,history_range):
     """Önerilen ortalama shrinkage'ı açıklamasıyla tek, kompakt bir kartta gösterir."""
     value=f'%{overall:.2f}'.replace('.',',') if overall is not None else 'Veri yok'
     period=f'{history_range[0]:%d.%m.%Y} – {history_range[1]:%d.%m.%Y}'
-    badge=('<span style="margin-left:8px;padding:1px 8px;border-radius:999px;background:#fff1d6;color:#9a6416;font-size:10.5px;font-weight:700">'
+    badge=('<span style="margin-left:8px;padding:1px 8px;border-radius:999px;background:#fff1d6;color:#9a6416;font-size:var(--wfm-fs-2xs);font-weight:700">'
            'Sentetik veri</span>') if synthetic else ''
     st.markdown(
         '<div style="display:grid;grid-template-columns:auto 1fr;gap:16px;align-items:center;padding:10px 14px;margin:2px 0 10px;'
         'border:1px solid #d4e7ea;border-left:4px solid #1f8a95;border-radius:8px;background:#f5fafb">'
-        '<div style="min-width:150px"><div style="font-size:10.5px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:#5d8590">Önerilen ortalama shrinkage</div>'
-        f'<div style="font-size:24px;font-weight:800;color:#1f6f7a;font-variant-numeric:tabular-nums;line-height:1.2">{value}</div></div>'
-        f'<div style="font-size:12px;color:#5f7884;line-height:1.5;border-left:1px solid #dce8ed;padding-left:14px"><b style="color:#3c5f6e">{period}</b>{badge}<br>'
+        '<div style="min-width:150px"><div style="font-size:var(--wfm-fs-2xs);font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:#5d8590">Önerilen ortalama shrinkage</div>'
+        f'<div style="font-size:var(--wfm-fs-3xl);font-weight:800;color:#1f6f7a;font-variant-numeric:tabular-nums;line-height:1.2">{value}</div></div>'
+        f'<div style="font-size:var(--wfm-fs-sm);color:#5f7884;line-height:1.5;border-left:1px solid #dce8ed;padding-left:14px"><b style="color:#3c5f6e">{period}</b>{badge}<br>'
         'Vardiya içinde statülerde geçen süre ve izinler nedeniyle kullanılamayan planlı saatler dahildir. '
         'Her hafta günü ve yarım saat kendi geçmişiyle ayrı değerlendirilir.'
         + (' Gerçek kurum kaybı değil, sentetik statü kayıtlarına dayanır.' if synthetic else '') + '</div></div>',
@@ -154,16 +154,16 @@ def _status_chips(grouped):
     def cell(label,value,border=True):
         sep='border-left:1px solid #e3ecf0;' if border else ''
         return (f'<div style="{sep}padding:0 8px;text-align:center;min-width:0">'
-                f'<div style="font-size:10px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:#8aa0aa">{label}</div>'
-                f'<div style="font-size:14px;font-weight:700;color:#24485a;font-variant-numeric:tabular-nums;white-space:nowrap">{value}</div></div>')
+                f'<div style="font-size:var(--wfm-fs-2xs);font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:#8aa0aa">{label}</div>'
+                f'<div style="font-size:var(--wfm-fs-base);font-weight:700;color:#24485a;font-variant-numeric:tabular-nums;white-space:nowrap">{value}</div></div>')
     num=lambda v:f'{v:,.0f}'.replace(',','.')
     chips=''.join(
         f'<div style="padding:8px 4px 9px;border:1px solid #dce8ed;border-radius:8px;background:#f8fbfc;min-width:0">'
-        f'<div style="font-size:12px;font-weight:650;color:#3c5f6e;padding:0 8px 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{escape(str(r["Statü"]))}</div>'
+        f'<div style="font-size:var(--wfm-fs-sm);font-weight:650;color:#3c5f6e;padding:0 8px 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{escape(str(r["Statü"]))}</div>'
         f'<div style="display:grid;grid-template-columns:repeat(3,1fr)">'
         f'{cell("Saat",num(r["Saat"]),False)}{cell("Yüzde",f"%{100*r["Saat"]/total:.0f}")}{cell("Sayı",num(r["Kayıt"]))}</div></div>'
         for r in data.to_dict('records'))
-    st.markdown('<div style="font-size:12px;font-weight:700;color:#4d6b78;margin:4px 0 6px">Dönem boyunca statü kullanımı</div>'
+    st.markdown('<div style="font-size:var(--wfm-fs-sm);font-weight:700;color:#4d6b78;margin:4px 0 6px">Dönem boyunca statü kullanımı</div>'
                 f'<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:6px;margin-bottom:10px">{chips}</div>',unsafe_allow_html=True)
 
 
@@ -183,7 +183,7 @@ def _loss_heatmap(table):
                  alt.Tooltip('Statü kişi-saat:Q',title='Statüde geçen (saat)',format=',.1f'),alt.Tooltip('Çalışma kişi-saat:Q',title='Vardiya süresi (saat)',format=',.1f')])
     empty=base.transform_filter('!isValid(datum["Shrinkage (%)"])').mark_rect(cornerRadius=2,color='#eef2f4',stroke='white',strokeWidth=1).encode(
         tooltip=[alt.Tooltip('Gün:N'),alt.Tooltip('Saat aralığı:N')])
-    st.markdown('<div style="font-size:12px;font-weight:700;color:#4d6b78;margin:4px 0 2px">Gün ve saat bazında kayıp oranı</div>',unsafe_allow_html=True)
+    st.markdown('<div style="font-size:var(--wfm-fs-sm);font-weight:700;color:#4d6b78;margin:4px 0 2px">Gün ve saat bazında kayıp oranı</div>',unsafe_allow_html=True)
     st.altair_chart((empty+worked).properties(height=250),use_container_width=True)
     st.caption('Koyu hücreler statülere (yemek, mola, koçluk vb.) daha fazla süre ayrılan dilimlerdir. Gri hücrelerde çalışan yoktur.')
 
@@ -233,7 +233,7 @@ def render():
     st.session_state['staffing_shrinkage_mode']=shrinkage_mode
     active_slot_rules=has_slot_rules
     source_color='#2b8c82' if active_slot_rules else '#607d8b'
-    st.markdown(f'<div style="display:inline-flex;align-items:center;gap:8px;padding:7px 11px;border-radius:999px;background:{source_color}12;color:{source_color};font-size:12px;font-weight:750">Aktif shrinkage kaynağı · {shrinkage_mode}</div>',unsafe_allow_html=True)
+    st.markdown(f'<div style="display:inline-flex;align-items:center;gap:8px;padding:7px 11px;border-radius:999px;background:{source_color}12;color:{source_color};font-size:var(--wfm-fs-sm);font-weight:750">Aktif shrinkage kaynağı · {shrinkage_mode}</div>',unsafe_allow_html=True)
     c1, c2, c3, c4 = st.columns(4)
     with c1:
         aht = st.slider("AHT (sn)", 60, 600, 300, 5)
@@ -292,7 +292,7 @@ def render():
                     from ortak.calisma_alani_deposu import save_keys
                     save_keys(st.session_state);st.rerun()
     with st.expander('30 dakikalık shrinkage kuralları'):
-        st.markdown('<div style="padding:14px 16px;border-radius:15px;background:linear-gradient(120deg,#edf7f8,#f5f2fb);border:1px solid #dce8ed"><b style="color:#315d6e">Yarım Saatlik Kayıp Tasarımı</b><div style="font-size:12px;color:#657a85;margin-top:5px">Gün ve saat aralığına göre yemek, mola, koçluk ve diğer planlı kayıpların toplam oranını belirle.</div></div>',unsafe_allow_html=True)
+        st.markdown('<div style="padding:14px 16px;border-radius:15px;background:linear-gradient(120deg,#edf7f8,#f5f2fb);border:1px solid #dce8ed"><b style="color:#315d6e">Yarım Saatlik Kayıp Tasarımı</b><div style="font-size:var(--wfm-fs-sm);color:#657a85;margin-top:5px">Gün ve saat aralığına göre yemek, mola, koçluk ve diğer planlı kayıpların toplam oranını belirle.</div></div>',unsafe_allow_html=True)
         existing=st.session_state.get('slot_shrinkage',[])
         clock=lambda n:f'{n//2:02d}:{30*(n%2):02d}'
         starts=[clock(i) for i in range(48)];ends=[clock(i) for i in range(1,49)]
@@ -430,7 +430,7 @@ def render():
     from html import escape
     cards=[('Toplam çağrı',f'{total_calls:,.0f}','Günlük tahmin','#247f91'),('Tepe planlanan',str(max_plan),str(peak['Aralık']),'#6c68a9'),('Tepe net ihtiyaç',str(max_net),'Erlang C','#327e67'),('Ortalama doluluk',f'%{avg_occ:.1f}','Toplam trafik / net agent','#b67b36'),('Ortalama SL',f'%{avg_sl:.1f}','Çağrı ağırlıklı','#b05d72')]
     for col,(label,value,note,color) in zip(st.columns(5),cards):
-        col.markdown(f'<div style="min-height:116px;padding:16px 17px;border:1px solid {color}35;border-top:4px solid {color};border-radius:17px;background:linear-gradient(145deg,{color}12,#fff);color:#294d5e"><small style="font-weight:750;color:{color}">{escape(label.upper())}</small><div style="font-size:26px;font-weight:800;margin:9px 0 2px">{escape(value)}</div><span style="font-size:12px;color:#6a7f8a">{escape(note)}</span></div>',unsafe_allow_html=True)
+        col.markdown(f'<div style="min-height:116px;padding:16px 17px;border:1px solid {color}35;border-top:4px solid {color};border-radius:17px;background:linear-gradient(145deg,{color}12,#fff);color:#294d5e"><small style="font-weight:750;color:{color}">{escape(label.upper())}</small><div style="font-size:var(--wfm-fs-3xl);font-weight:800;margin:9px 0 2px">{escape(value)}</div><span style="font-size:var(--wfm-fs-sm);color:#6a7f8a">{escape(note)}</span></div>',unsafe_allow_html=True)
 
     graph_tab,table_tab=st.tabs(['Gün İçi Grafik','30 Dakikalık Detay'])
     with graph_tab:

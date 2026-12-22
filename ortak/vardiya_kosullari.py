@@ -8,7 +8,7 @@ TIME_REQUEST = 'Saat Koşulu Talebi'
 
 
 def support(person, day, rules):
-    return str(person['employee_id']) in rules.get('support_days', {}).get(str(day), [])
+    return day is not None and str(person['employee_id']) in rules.get('support_days', {}).get(str(day), [])
 
 
 def counts(person, day, rules):
@@ -17,9 +17,14 @@ def counts(person, day, rules):
     policy = rules.get('call_capacity', {})
     for scope, field in [('people','employee_id'), ('locations','location'), ('languages','language')]:
         value = str(person.get(field) or ('tr' if field == 'language' else ''))
-        if value in policy.get(scope, {}):
-            return policy[scope][value]
+        if policy.get(scope, {}).get(value) is False:
+            return False  # dil, lokasyon veya kişi listelerinden birinde hariç tutulan sayılmaz
     return True
+
+
+def manual_pending(rows):
+    """Çağrı kapasitesinden hariç tutulup henüz elle vardiyası girilmemiş günler."""
+    return sorted((r for r in rows if r.get('manual_required')), key=lambda r:(str(r.get('employee_id')),str(r.get('date'))))
 
 
 def annual_off(rows, staff):

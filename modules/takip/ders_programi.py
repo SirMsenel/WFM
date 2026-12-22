@@ -203,7 +203,7 @@ def render():
             saved_curfew=transport.get('dorm_curfew') or '23:00'
             if saved_curfew not in DORM_CURFEW_OPTIONS:saved_curfew='23:00'
             dorm_curfew=b.selectbox('En geç yurt giriş saati',DORM_CURFEW_OPTIONS,index=DORM_CURFEW_OPTIONS.index(saved_curfew),key='travel_dorm_curfew',
-                                    help='Vardiyanız bu saatten önce bitecek şekilde planlanır. 00:00 ve sonrası ertesi güne sayılır.')
+                                    help='Vardiyanız, bu saatten yurt yol süresi (yukarıdaki gecikme) kadar önce bitecek şekilde planlanır. 00:00 ve sonrası ertesi güne sayılır.')
         if st.button('Uygunluk Bilgisini Kaydet',key='travel_save'):
             if travel_hours is None or dorm_hours is None:st.warning('Gecikme sürelerini doldurun.');st.stop()
             delay=max(30,round(max(travel_hours,dorm_hours)*60));transport.update(travel=travel,dorm=dorm,travel_hours=travel_hours,dorm_hours=dorm_hours,dorm_curfew=dorm_curfew)

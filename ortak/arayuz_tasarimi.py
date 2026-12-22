@@ -11,14 +11,11 @@ section[data-testid="stSidebar"] button:hover{transform:translateX(3px);backgrou
 .active-menu-item{background:linear-gradient(100deg,#dceff3,#f1f8fa)!important;border-left:4px solid #148797!important;box-shadow:none!important}
 [data-testid="stMetricValue"]{font-variant-numeric:tabular-nums;color:#234553}
 [data-testid="stVerticalBlockBorderWrapper"]{border-color:#dce6ed;border-radius:16px}
-/* Ortak ekran hiyerarşisi: ana başlık > bölüm seçimi > alt başlık. */
-h1{font-size:2rem!important;letter-spacing:-.45px;color:#173e50!important;margin-bottom:.45rem!important}
-h2{font-size:1.38rem!important;letter-spacing:-.2px;color:#214c61!important;margin-top:1.8rem!important;padding:0 0 .52rem!important;border-bottom:1px solid #dbe7ee!important}
-h3{font-size:1.08rem!important;color:#257080!important;margin-top:1.25rem!important;margin-bottom:.72rem!important;padding-bottom:.35rem!important;border-bottom:1px solid #e1ebef!important}
-.wfm-section-label{font-size:11px;font-weight:800;letter-spacing:.11em;color:#4d8290;margin:1.1rem 0 .4rem;text-transform:uppercase}
+/* Başlık hiyerarşisi (h1–h6) ortak/tema.py base_css içinde tek noktadan tanımlıdır. */
+.wfm-section-label{font-size:var(--wfm-fs-xs);font-weight:800;letter-spacing:.11em;color:#4d8290;margin:1.1rem 0 .4rem;text-transform:uppercase}
 .wfm-section-rule{height:1px;background:linear-gradient(90deg,#62a9b7,#dcebf0 62%,transparent);margin:.35rem 0 1rem}
 div[data-testid="stSegmentedControl"]{padding:7px!important;background:#f4f8fa!important;border:1px solid #dce8ed!important;border-radius:15px!important;margin-bottom:1rem!important}
-div[data-testid="stSegmentedControl"] button{border-radius:10px!important;font-size:13px!important;font-weight:650!important}
+div[data-testid="stSegmentedControl"] button{border-radius:10px!important;font-size:var(--wfm-fs-md)!important;font-weight:650!important}
 div[data-testid="stExpander"]{border:1px solid #dce8ed!important;border-radius:15px!important;overflow:hidden!important}
 div[data-testid="stExpander"] summary{font-weight:700!important;color:#26596b!important}
 /* Sol panel: daha dar, kompakt ve köşeli (kare/dikdörtgen) görünüm. */
@@ -29,19 +26,19 @@ section[data-testid="stSidebar"] div.stButton>button>div{justify-content:flex-st
 section[data-testid="stSidebar"] [data-testid="stVerticalBlock"]{gap:.35rem!important}
 section[data-testid="stSidebar"] .sidebar-profile-card{border-radius:6px!important;padding:8px 10px!important;margin-bottom:6px!important;box-shadow:none!important}
 section[data-testid="stSidebar"] .sidebar-profile-top{gap:8px!important}
-section[data-testid="stSidebar"] .sidebar-avatar{width:32px!important;height:32px!important;min-width:32px!important;border-radius:4px!important;font-size:15px!important}
-section[data-testid="stSidebar"] .sidebar-user-name{font-size:13.5px!important;margin-bottom:1px!important}
-section[data-testid="stSidebar"] .sidebar-user-username{font-size:11.5px!important;margin-bottom:3px!important}
-section[data-testid="stSidebar"] .sidebar-role-badge{border-radius:3px!important;padding:1px 7px!important;font-size:10.5px!important}
+section[data-testid="stSidebar"] .sidebar-avatar{width:32px!important;height:32px!important;min-width:32px!important;border-radius:4px!important;font-size:var(--wfm-fs-lg)!important}
+section[data-testid="stSidebar"] .sidebar-user-name{font-size:var(--wfm-fs-md)!important;margin-bottom:1px!important}
+section[data-testid="stSidebar"] .sidebar-user-username{font-size:var(--wfm-fs-xs)!important;margin-bottom:3px!important}
+section[data-testid="stSidebar"] .sidebar-role-badge{border-radius:3px!important;padding:1px 7px!important;font-size:var(--wfm-fs-2xs)!important}
 section[data-testid="stSidebar"] div.stButton>button{min-height:32px!important;padding:4px 10px!important;border-radius:4px!important;justify-content:flex-start!important;text-align:left!important}
-section[data-testid="stSidebar"] div.stButton>button p{font-size:13px!important}
+section[data-testid="stSidebar"] div.stButton>button p{font-size:var(--wfm-fs-md)!important}
 section[data-testid="stSidebar"] div.stButton>button:hover{transform:none!important}
-section[data-testid="stSidebar"] .active-menu-item{border-radius:4px!important;padding:0 10px!important;min-height:32px!important;display:flex!important;align-items:center!important;box-sizing:border-box!important;font-size:13px!important;line-height:1.2!important;margin:0!important}
+section[data-testid="stSidebar"] .active-menu-item{border-radius:4px!important;padding:0 10px!important;min-height:32px!important;display:flex!important;align-items:center!important;box-sizing:border-box!important;font-size:var(--wfm-fs-md)!important;line-height:1.2!important;margin:0!important}
 section[data-testid="stSidebar"] [data-testid="stMarkdownContainer"]:has(.active-menu-item){margin-bottom:0!important}
 section[data-testid="stSidebar"] div[data-testid="stExpander"]{border-radius:4px!important}
-section[data-testid="stSidebar"] div[data-testid="stExpander"] summary{padding:6px 10px!important;font-size:13px!important}
+section[data-testid="stSidebar"] div[data-testid="stExpander"] summary{padding:6px 10px!important;font-size:var(--wfm-fs-md)!important}
 section[data-testid="stSidebar"] .sidebar-divider{margin:4px 0 6px!important}
-section[data-testid="stSidebar"] .sidebar-menu-title{font-size:11px!important;margin:2px 0 2px 2px!important;line-height:1.4!important}
+section[data-testid="stSidebar"] .sidebar-menu-title{font-size:var(--wfm-fs-xs)!important;margin:2px 0 2px 2px!important;line-height:1.4!important}
 section[data-testid="stSidebar"] [data-testid="stMarkdownContainer"]:has(.sidebar-menu-title),section[data-testid="stSidebar"] [data-testid="stMarkdownContainer"]:has(.sidebar-profile-card){margin-bottom:0!important}
 section[data-testid="stSidebar"] [data-testid="stSidebarHeader"]{height:2.25rem!important;min-height:0!important;padding-top:.4rem!important;padding-bottom:0!important}</style>'''
 TR_LOCALE_JS='''<script>
@@ -74,7 +71,7 @@ def apply_tr_locale():
 
 LOGIN_CSS='''<style>
 .stApp{background:radial-gradient(ellipse at 20% 10%,#d7eff3 0%,transparent 50%),radial-gradient(ellipse at 85% 85%,#e9e5f8 0%,transparent 45%),#f7fafc!important}
-.login-title{font-size:32px!important;letter-spacing:-.7px;color:#14394a!important}
+.login-title{font-size:var(--wfm-fs-4xl)!important;letter-spacing:-.7px;color:#14394a!important}
 .login-subtitle{color:#5f7681!important;line-height:1.65}
 .login-logo{background:linear-gradient(135deg,#e1f2f5,#f4edff)!important;border-radius:22px;display:inline-block;padding:14px;box-shadow:0 8px 25px #29748115}
 .login-badge{background:#e6f4f5!important;color:#236978!important;border:1px solid #d4e9ec!important}

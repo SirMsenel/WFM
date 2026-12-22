@@ -21,10 +21,27 @@ class AnnualLeaveTests(unittest.TestCase):
     def test_shift_rules_screen_shows_annual_leave_card(self):
         from streamlit.testing.v1 import AppTest
         from ortak.ornek_veri import default_shift_rules
-        at=AppTest.from_string('from modules.vardiya_kurallari import render\nrender()',default_timeout=30)
+        at=AppTest.from_string('from modules.yillik_izin_kurallari import render\nrender()',default_timeout=30)
         at.session_state['shift_rules']=default_shift_rules();at.run()
         self.assertFalse(at.exception)
-        self.assertTrue(any('Yıllık izin hakedişi' in m.value for m in at.markdown))
+        self.assertEqual(len(at.data_editor),3)  # her kaynak grubunun kendi kademe tablosu
+        self.assertTrue(any('Kullanım kriterleri' in m.value for m in at.markdown))
 
 
 if __name__=='__main__':unittest.main()
+
+
+class AnnualLeaveGroupRuleTests(unittest.TestCase):
+    def test_groups_have_own_entitlement_and_usage_criteria(self):
+        from ortak.yillik_izin import rules,request_problem
+        s={'shift_rules':{'annual_leave':{'groups':{'dis_kaynak':{'tiers':[{'years':1,'days':10}],'max_days_per_request':5,'notice_days':7}}}},'workspace_db_path':':memory:'}
+        self.assertEqual(entitlement(s,'2024-03-01',date(2026,11,16),'dis_kaynak')['days'],10)
+        self.assertEqual(entitlement(s,'2024-03-01',date(2026,11,16),'fulltime')['days'],14)
+        outsource={'employee_id':'x','work_type':'dis_kaynak','employment_start':'2024-03-01'}
+        self.assertIn('en fazla 5',request_problem(s,outsource,'2026-12-01','2026-12-07',date(2026,11,16)))
+        self.assertIn('7 gün önceden',request_problem(s,outsource,'2026-11-18','2026-11-19',date(2026,11,16)))
+
+    def test_old_single_table_applies_to_every_group(self):
+        from ortak.yillik_izin import rules
+        s={'shift_rules':{'annual_leave':{'min_service_years':2,'tiers':[{'years':2,'days':16}]}}}
+        self.assertEqual({rules(s,g)['tiers'][0]['days'] for g in ('fulltime','akademi','dis_kaynak')},{16})

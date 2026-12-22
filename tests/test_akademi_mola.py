@@ -1,7 +1,8 @@
 """Akademi kısa vardiya hakları, tanımsız aralık ve kesintisiz mola kontrolleri."""
 import unittest
 import pandas as pd
-from ortak.statuler import defaults,meal_plan
+from ortak.statuler import meal_plan
+from statu_sabitleri import legacy_defaults as defaults
 from ortak.statu_planlayici import allowance,MolaKuralHatasi
 from ortak.statu_haklari import balance,assert_complete
 from test_planning import demand,emp,row,DAY

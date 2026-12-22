@@ -16,13 +16,13 @@ MUTED='#6b808b'
 
 
 def _section(title,note=None):
-    """Sayfa içi bölüm başlığı: tek tip, sade ve yumuşak."""
-    sub=f'<div style="font-size:12.5px;color:{MUTED};margin-top:3px">{escape(note)}</div>' if note else ''
-    st.markdown(f'<div style="margin:22px 0 10px;padding-left:11px;border-left:4px solid #8cc7cf"><div style="font-size:17px;font-weight:750;color:{INK}">{escape(title)}</div>{sub}</div>',unsafe_allow_html=True)
+    """Sayfa içi bölüm başlığı: tüm ekranlardaki ortak başlık stili."""
+    from ortak.tema import section_title
+    section_title(title,note)
 
 
 def _chip(text,color='#5f7f8c'):
-    return f'<span style="display:inline-block;padding:4px 10px;margin:2px 6px 2px 0;border-radius:999px;background:{color}14;border:1px solid {color}33;color:{color};font-size:12px;font-weight:600;white-space:nowrap">{escape(text)}</span>'
+    return f'<span style="display:inline-block;padding:4px 10px;margin:2px 6px 2px 0;border-radius:999px;background:{color}14;border:1px solid {color}33;color:{color};font-size:var(--wfm-fs-sm);font-weight:600;white-space:nowrap;max-width:calc(100% - 6px);overflow:hidden;text-overflow:ellipsis;vertical-align:middle">{escape(text)}</span>'
 
 
 def _day_label(d):
@@ -45,15 +45,15 @@ def _week_cards(week,end):
     """Ajanda haftasının altında yatay iki kart: hafta başı ve hafta sonu."""
     def card(label,day,color):
         return (f'<div style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 16px;border-radius:12px;background:#fff;border:1px solid #dbe7ee;border-left:4px solid {color}">'
-                f'<span style="font-size:11px;font-weight:700;letter-spacing:.05em;color:{MUTED}">{label}</span>'
-                f'<span style="font-size:15px;font-weight:750;color:{INK}">{day:%d.%m.%Y} <span style="font-size:12.5px;font-weight:500;color:{MUTED}">· {DAY_NAMES[day.weekday()]}</span></span></div>')
+                f'<span style="font-size:var(--wfm-fs-xs);font-weight:700;letter-spacing:.05em;color:{MUTED}">{label}</span>'
+                f'<span style="font-size:var(--wfm-fs-lg);font-weight:750;color:{INK}">{day:%d.%m.%Y} <span style="font-size:var(--wfm-fs-sm);font-weight:500;color:{MUTED}">· {DAY_NAMES[day.weekday()]}</span></span></div>')
     st.markdown('<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:-4px 0 12px">'+card('HAFTA BAŞI',week,'#0b87a0')+card('HAFTA SONU',end,'#8a55d4')+'</div>',unsafe_allow_html=True)
 
 
 def _header(ctx):
     week,end,current=ctx['week'],ctx['end'],ctx['current']
     minutes=lambda r:max(0,(min(pd.Timestamp(r['end']),end+pd.Timedelta(days=1))-max(pd.Timestamp(r['start']),week)).total_seconds()/60)
-    st.markdown(f'<div style="padding:18px 22px;background:linear-gradient(110deg,#e6f5f5,#f0ebfb);border:1px solid #dbe7ee;border-radius:18px;color:#305568;margin:6px 0 14px"><div style="font-size:12px;font-weight:700;letter-spacing:.06em;color:#4f7b88">HAFTALIK AJANDAM</div><div style="font-size:23px;font-weight:750;margin:6px 0 4px">{week:%d.%m.%Y} → {end:%d.%m.%Y}</div><span style="font-size:13px;color:{MUTED}">Çalışma saatlerin, planlı işlerin ve ekibinle yapacağın görüşmeler.</span></div>',unsafe_allow_html=True)
+    st.markdown(f'<div style="padding:18px 22px;background:linear-gradient(110deg,#e6f5f5,#f0ebfb);border:1px solid #dbe7ee;border-radius:18px;color:#305568;margin:6px 0 14px"><div style="font-size:var(--wfm-fs-sm);font-weight:700;letter-spacing:.06em;color:#4f7b88">HAFTALIK AJANDAM</div><div style="font-size:var(--wfm-fs-2xl);font-weight:750;margin:6px 0 4px">{week:%d.%m.%Y} → {end:%d.%m.%Y}</div><span style="font-size:var(--wfm-fs-md);color:{MUTED}">Çalışma saatlerin, planlı işlerin ve ekibinle yapacağın görüşmeler.</span></div>',unsafe_allow_html=True)
     metric_cards([('Haftalık çalışma',f"{sum(minutes(r) for r in current if r['kind']=='Çalışma')/60:.2f} saat"),('Planlı koçluk',sum(r['kind']=='Koçluk' for r in current)),('Görüşmelere ayrılan süre',f"{sum(minutes(r) for r in current if r['kind']=='Koçluk'):.0f} dk"),('Koçluğa kapalı plan',sum(r['kind'] not in {'Çalışma','Koçluk'} for r in current))])
 
 
@@ -73,9 +73,9 @@ def _bars(title,counts,colors,ordered=False):
     total=sum(counts.values()) or 1;rows=''
     for i,(label,count) in enumerate(counts.items() if ordered else sorted(counts.items(),key=lambda x:-x[1])):
         color=colors[i%len(colors)];share=100*count/total
-        rows+=(f'<div style="margin-top:9px"><div style="display:flex;justify-content:space-between;font-size:12.5px;color:{INK}"><span>{escape(label)}</span><span><b>{count}</b> <span style="color:{MUTED}">· %{share:.0f}</span></span></div>'
+        rows+=(f'<div style="margin-top:9px"><div style="display:flex;justify-content:space-between;font-size:var(--wfm-fs-sm);color:{INK}"><span>{escape(label)}</span><span><b>{count}</b> <span style="color:{MUTED}">· %{share:.0f}</span></span></div>'
                f'<div style="height:7px;border-radius:99px;background:#eef3f6;margin-top:4px;overflow:hidden"><div style="width:{share:.1f}%;height:100%;border-radius:99px;background:{color}"></div></div></div>')
-    return f'<div style="padding:13px 15px;border:1px solid #e3ebef;border-radius:14px;background:#fff"><div style="font-size:12px;font-weight:700;color:{MUTED};letter-spacing:.03em">{escape(title)}</div>{rows}</div>'
+    return f'<div style="padding:13px 15px;border:1px solid #e3ebef;border-radius:14px;background:#fff"><div style="font-size:var(--wfm-fs-sm);font-weight:700;color:{MUTED};letter-spacing:.03em">{escape(title)}</div>{rows}</div>'
 
 
 def _team_box(ctx):
@@ -95,7 +95,7 @@ def _team_box(ctx):
     from ortak.kocluk_talepleri import pending
     waiting=sum(week.date()<=pd.Timestamp(r['start']).date()<=end.date() for r in pending(s))
     tiles=[('Ekibimdeki personel',str(len(team)),'#0b87a0'),('Ortalama kıdem',tenure,'#8a55d4'),('Bu hafta vardiyası olan',f'{working} kişi','#5a9a1e'),('Bu hafta koçluk',f'{coaching} planlı · {waiting} talep','#c18e44')]
-    tile_html=''.join(f'<div style="padding:12px 14px;border-radius:14px;background:#fff;border:1px solid #e3ebef;border-top:3px solid {color}"><div style="font-size:12px;color:{MUTED}">{escape(label)}</div><div style="font-size:20px;font-weight:780;color:{INK};margin-top:4px">{escape(value)}</div></div>' for label,value,color in tiles)
+    tile_html=''.join(f'<div style="padding:12px 14px;border-radius:14px;background:#fff;border:1px solid #e3ebef;border-top:3px solid {color}"><div style="font-size:var(--wfm-fs-sm);color:{MUTED}">{escape(label)}</div><div style="font-size:var(--wfm-fs-2xl);font-weight:780;color:{INK};margin-top:4px">{escape(value)}</div></div>' for label,value,color in tiles)
     palette=['#0b87a0','#8a55d4','#5a9a1e','#c18e44']
     lang={};work={}
     for x in team:
@@ -103,7 +103,7 @@ def _team_box(ctx):
         work[WORK_LABELS.get(x.get('work_type'),x.get('work_type') or '—')]=work.get(WORK_LABELS.get(x.get('work_type'),x.get('work_type') or '—'),0)+1
     charts=_bars('DİL',lang,palette)+_bars('ÇALIŞMA BİÇİMİ',work,palette)+_bars('KIDEM',{k:v for k,v in bands.items() if v},palette,ordered=True)
     st.markdown(f'''<div style="padding:16px 18px;border:1px solid #dbe7ee;border-radius:18px;background:linear-gradient(120deg,#f2f9fa,#f6f3fc);margin:6px 0 14px">
-<div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap"><div><div style="font-size:18px;font-weight:780;color:{INK}">Ekibim</div><div style="font-size:12.5px;color:{MUTED};margin-top:2px">Altında çalışan personelin dağılımı ve bu haftanın kısa özeti</div></div>
+<div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap"><div><div style="font-size:var(--wfm-fs-xl);font-weight:780;color:{INK}">Ekibim</div><div style="font-size:var(--wfm-fs-sm);color:{MUTED};margin-top:2px">Altında çalışan personelin dağılımı ve bu haftanın kısa özeti</div></div>
 </div>
 <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin-top:14px">{tile_html}</div>
 <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin-top:10px">{charts}</div></div>''',unsafe_allow_html=True)
@@ -132,7 +132,7 @@ def _requests(ctx):
         a,b=pd.Timestamp(request['start']),pd.Timestamp(request['end'])
         with st.container(border=True):
             valid,why=can_approve(s,request)
-            st.markdown(f'<div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap"><b style="font-size:15px;color:{INK}">{escape(request["employee_name"])}</b><span>{_chip(f"{a:%d.%m.%Y} {DAY_NAMES[a.weekday()]}","#5878aa")}{_chip(f"{a:%H:%M}–{b:%H:%M}","#c18e44")}</span></div>',unsafe_allow_html=True)
+            st.markdown(f'<div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap"><b style="font-size:var(--wfm-fs-lg);color:{INK}">{escape(request["employee_name"])}</b><span>{_chip(f"{a:%d.%m.%Y} {DAY_NAMES[a.weekday()]}","#5878aa")}{_chip(f"{a:%H:%M}–{b:%H:%M}","#c18e44")}</span></div>',unsafe_allow_html=True)
             if not valid:st.warning(why+' Talebi reddedin ve gerekçeyi personele iletin.')
             reason=st.text_input('Karar gerekçesi',key='agenda_request_note_'+request['id'],placeholder='Ret işleminde zorunludur')
             x,y=st.columns(2)
@@ -147,7 +147,7 @@ def _requests(ctx):
 def _coaching(ctx):
     s=st.session_state;p=s['profile'];week,end,today=ctx['week'],ctx['end'],ctx['today']
     st.markdown('<div style="height:1px;background:#e3ecf1;margin:28px 0 6px"></div>',unsafe_allow_html=True)
-    st.markdown(f'<div style="font-size:21px;font-weight:780;color:{INK};margin:14px 0 2px">Ekibim İçin Koçluk Planla</div>',unsafe_allow_html=True)
+    _section('Ekibim İçin Koçluk Planla')
     people={str(x['employee_id']):x for x in visible_people(p,get_people(s))}
     if not people:st.info('Yetki kapsamında personel yok.');return
     _requests(ctx)
@@ -196,7 +196,7 @@ def _coaching(ctx):
     choice=s.get('agenda_coach_choice')
     if choice not in groups or choice not in windows:st.caption('Bir saat seçip onaylayabilirsin.');return
     item=groups[choice][0];a,b=map(pd.Timestamp,choice)
-    st.markdown(f'<div style="margin:12px 0 8px;padding:13px 16px;border:1px solid #2f8b6940;border-left:5px solid #2f8b69;background:#2f8b690d;border-radius:13px;color:{INK}"><div style="font-size:12px;font-weight:700;color:#2f8b69;letter-spacing:.04em">SEÇİLEN GÖRÜŞME</div><div style="font-size:15px;margin-top:4px"><b>{escape(person["full_name"])}</b> · {a:%d.%m.%Y} {DAY_NAMES[a.weekday()]} · {a:%H:%M}–{b:%H:%M}</div></div>',unsafe_allow_html=True)
+    st.markdown(f'<div style="margin:12px 0 8px;padding:13px 16px;border:1px solid #2f8b6940;border-left:5px solid #2f8b69;background:#2f8b690d;border-radius:13px;color:{INK}"><div style="font-size:var(--wfm-fs-sm);font-weight:700;color:#2f8b69;letter-spacing:.04em">SEÇİLEN GÖRÜŞME</div><div style="font-size:var(--wfm-fs-lg);margin-top:4px"><b>{escape(person["full_name"])}</b> · {a:%d.%m.%Y} {DAY_NAMES[a.weekday()]} · {a:%H:%M}–{b:%H:%M}</div></div>',unsafe_allow_html=True)
     if st.button('Onayla ve Ajandaya Ekle',key='agenda_assign_coach',type='primary'):
         try:add_coaching(s,eid,a,15,opening_id=item['id']);s.pop('agenda_coach_choice',None);st.success('Görüşme kendi ajandana ve personelin Takip ekranına eklendi.');st.rerun()
         except ValueError as e:st.warning(str(e))
@@ -209,12 +209,12 @@ def _hours_editor(ctx):
     st.markdown('<style>[class*="st-key-agenda_work_form"] [data-testid="stMarkdownContainer"]{margin-bottom:0!important}</style>',unsafe_allow_html=True)
     with st.form('agenda_work_form_'+str(week.date()),border=True):
         widths=[1.6,1.1,1.2,1.2]
-        for col,label in zip(st.columns(widths),['Gün','Durum','Giriş','Çıkış']):col.markdown(f'<div style="font-size:11.5px;font-weight:700;color:{MUTED};letter-spacing:.05em">{label.upper()}</div>',unsafe_allow_html=True)
+        for col,label in zip(st.columns(widths),['Gün','Durum','Giriş','Çıkış']):col.markdown(f'<div style="font-size:var(--wfm-fs-xs);font-weight:700;color:{MUTED};letter-spacing:.05em">{label.upper()}</div>',unsafe_allow_html=True)
         entries=[]
         for day in pd.date_range(week,end):
             old=next((r for r in work if pd.Timestamp(r['start']).date()==day.date()),None)
             c1,c2,c3,c4=st.columns(widths,vertical_alignment='center')
-            c1.markdown(f'<div style="padding:4px 0"><b style="color:{INK}">{day:%d.%m.%Y}</b> <span style="color:{"#b06999" if day.weekday()>=5 else MUTED};font-size:13px">{DAY_NAMES[day.weekday()]}</span></div>',unsafe_allow_html=True)
+            c1.markdown(f'<div style="padding:4px 0"><b style="color:{INK}">{day:%d.%m.%Y}</b> <span style="color:{"#b06999" if day.weekday()>=5 else MUTED};font-size:var(--wfm-fs-md)">{DAY_NAMES[day.weekday()]}</span></div>',unsafe_allow_html=True)
             active=c2.toggle('Çalışıyorum',bool(old),key='agenda_on_'+str(day.date()))
             a=c3.time_input('Giriş',pd.Timestamp(old['start']).time() if old else time(8),step=900,key='agenda_start_'+str(day.date()),label_visibility='collapsed')
             b=c4.time_input('Çıkış',pd.Timestamp(old['end']).time() if old else time(17),step=900,key='agenda_end_'+str(day.date()),label_visibility='collapsed')
@@ -246,7 +246,7 @@ def _block_planner(ctx):
         st.markdown(f'<div style="padding:14px 18px;border:1px dashed #c9d7de;border-radius:14px;color:{MUTED};background:#f8fbfc">Bu hafta koçluğa kapattığın bir plan yok.</div>',unsafe_allow_html=True);return
     for r in blocks:
         a,b=pd.Timestamp(r['start']),pd.Timestamp(r['end']);left,right=st.columns([6,1],vertical_alignment='center')
-        left.markdown(f'<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 14px;border:1px solid #7d8a9633;border-left:4px solid #7d8a96;background:#7d8a960b;border-radius:12px"><b style="color:{INK}">{escape(r.get("title") or BLOCK_KIND)}</b>{_chip(f"{a:%d.%m.%Y} {DAY_NAMES[a.weekday()]}","#5878aa")}{_chip(f"{a:%H:%M}–{b:%H:%M}","#7d8a96")}<span style="font-size:12px;color:{MUTED}">Koçluk talebine kapalı</span></div>',unsafe_allow_html=True)
+        left.markdown(f'<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 14px;border:1px solid #7d8a9633;border-left:4px solid #7d8a96;background:#7d8a960b;border-radius:12px"><b style="color:{INK}">{escape(r.get("title") or BLOCK_KIND)}</b>{_chip(f"{a:%d.%m.%Y} {DAY_NAMES[a.weekday()]}","#5878aa")}{_chip(f"{a:%H:%M}–{b:%H:%M}","#7d8a96")}<span style="font-size:var(--wfm-fs-sm);color:{MUTED}">Koçluk talebine kapalı</span></div>',unsafe_allow_html=True)
         if right.button('Kaldır',key='agenda_block_remove_'+r['id'],use_container_width=True):
             try:remove_block(s,r['id']);st.rerun()
             except ValueError as e:st.warning(str(e))
@@ -284,15 +284,15 @@ def _team_shifts_html(team,shifts,week):
         body.append(f'<tr><td class="ts-name" style="box-shadow:inset 4px 0 0 {color}"><b>{escape(person["full_name"])}</b><span>{escape(LANG_LABELS.get(lang,lang))}</span></td>{"".join(cells)}</tr>')
     legend=''.join(f'<span class="ts-leg"><i style="background:{c}"></i>{escape(LANG_LABELS.get(k,k))}</span>' for k,c in LANG_COLORS.items() if any((x.get('language') or 'tr')==k for x in team))
     css=('<style>.ts-wrap{border:1px solid #dae5ee;border-radius:16px;overflow:auto;max-height:640px;box-shadow:0 5px 20px #173e5008}'
-         '.ts-table{border-collapse:separate;border-spacing:0;width:100%;font-size:12.5px}'
+         '.ts-table{border-collapse:separate;border-spacing:0;width:100%;font-size:var(--wfm-fs-sm)}'
          '.ts-table th{background:#edf5f8;color:#254c61;padding:10px 8px;position:sticky;top:0;z-index:2;font-weight:700;border-bottom:1px solid #dce7ed;text-align:center}'
-         '.ts-table th span{font-weight:500;color:#6b808b;font-size:11px}'
+         '.ts-table th span{font-weight:500;color:#6b808b;font-size:var(--wfm-fs-xs)}'
          '.ts-table td{padding:7px 8px;border-bottom:1px solid #eff3f7;text-align:center;white-space:nowrap}'
          '.ts-table th:first-child,.ts-name{position:sticky;left:0;text-align:left!important;background:#f8fbfd;min-width:170px;z-index:1}'
-         '.ts-table th:first-child{z-index:3}.ts-name b{display:block;color:#24465a;font-weight:650}.ts-name span{font-size:11px;color:#6b808b}'
+         '.ts-table th:first-child{z-index:3}.ts-name b{display:block;color:#24465a;font-weight:650}.ts-name span{font-size:var(--wfm-fs-xs);color:#6b808b}'
          '.ts-pill{display:inline-block;min-width:92px;padding:6px 9px;border:1px solid;border-radius:9px;font-weight:650}'
          '.ts-off{display:inline-block;min-width:92px;padding:6px 9px;border-radius:9px;background:#f1f4f7;color:#8a9aa4;font-weight:600}'
-         '.ts-legend{display:flex;gap:16px;margin:0 0 10px;font-size:12.5px;color:#4b6573}.ts-leg i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;vertical-align:-1px}</style>')
+         '.ts-legend{display:flex;gap:16px;margin:0 0 10px;font-size:var(--wfm-fs-sm);color:#4b6573}.ts-leg i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;vertical-align:-1px}</style>')
     return css+f'<div class="ts-legend">{legend}</div><div class="ts-wrap"><table class="ts-table"><thead><tr><th>Personel</th>{head}</tr></thead><tbody>{"".join(body)}</tbody></table></div>'
 
 

@@ -34,7 +34,7 @@ def parameters():
     for offset in range(0,len(items),3):
         for col,item in zip(st.columns(3),items[offset:offset+3]):
             with col.container(border=True):
-                st.markdown(f'<div style="padding:13px;border-radius:14px;background:linear-gradient(135deg,#edf7f8,#f7f3fb)"><small>{item["method"].upper()}</small><h4 style="margin:5px 0">{item["company"]}</h4><b>{WORK_LABELS.get(item["group"],item["group"])}</b><div style="font-size:24px;font-weight:800;color:#2d7d8c;margin-top:10px">{item["amount"]:,.2f} TL</div><div style="font-size:11px;margin-top:8px">{len(item["paid_statuses"])} ücretli statü · {len(item.get("taxes",[]))} vergi/kesinti</div></div>',unsafe_allow_html=True)
+                st.markdown(f'<div style="padding:13px;border-radius:14px;background:linear-gradient(135deg,#edf7f8,#f7f3fb)"><small>{item["method"].upper()}</small><h4 style="margin:5px 0">{item["company"]}</h4><b>{WORK_LABELS.get(item["group"],item["group"])}</b><div style="font-size:var(--wfm-fs-3xl);font-weight:800;color:#2d7d8c;margin-top:10px">{item["amount"]:,.2f} TL</div><div style="font-size:var(--wfm-fs-xs);margin-top:8px">{len(item["paid_statuses"])} ücretli statü · {len(item.get("taxes",[]))} vergi/kesinti</div></div>',unsafe_allow_html=True)
                 if st.button('Kaydı Sil',key='bill_delete_'+item['id'],use_container_width=True):delete_profile(s,item['id']);st.rerun()
 
 

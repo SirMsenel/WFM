@@ -87,4 +87,4 @@ def render_edit_placeholder(title):
 
 def roster_heading(label,icon='🗓️'):
     from html import escape
-    st.markdown(f'<div style="display:flex;align-items:center;gap:12px;margin:6px 0 16px"><span style="background:#e7f4f6;border-radius:13px;padding:12px;font-size:23px">{icon}</span><div><small style="color:#77909e;letter-spacing:1px">VARDİYA TAKVİMİ</small><div style="font-size:23px;font-weight:750;color:#244b60">{escape(label)}</div></div></div>',unsafe_allow_html=True)
+    st.markdown(f'<div style="display:flex;align-items:center;gap:12px;margin:6px 0 16px"><span style="background:#e7f4f6;border-radius:13px;padding:12px;font-size:var(--wfm-fs-2xl)">{icon}</span><div><small style="color:#77909e;letter-spacing:1px">VARDİYA TAKVİMİ</small><div style="font-size:var(--wfm-fs-2xl);font-weight:750;color:#244b60">{escape(label)}</div></div></div>',unsafe_allow_html=True)
