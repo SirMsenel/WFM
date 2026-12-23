@@ -1,5 +1,6 @@
 """İki bağımsız planlamacı ve %5 üstü açıkta Planlama Yöneticisi onayı."""
 from uuid import uuid4
+from ortak.personel_esleme import MAIN_LANGUAGES, plan_scope
 import hashlib
 from copy import deepcopy
 from ortak.calisma_alani_deposu import connect,dumps,loads,STATE_KEYS
@@ -33,7 +34,7 @@ def directory_revision(state):
 def source_signature(state,languages=None):
     """Başka dil taslaklarını değil, planın güvenliğini etkileyen ortak kaynakları izle."""
     languages=set(languages or ())
-    foreign_only=bool(languages) and 'tr' not in languages
+    foreign_only=bool(languages) and languages.isdisjoint(MAIN_LANGUAGES)
     if foreign_only:
         employees=[row for row in (state.get('employees_cache') or []) if (row.get('language') or 'tr') in languages]
         ids={str(row.get('employee_id')) for row in employees};users={str(row.get('username')) for row in employees if row.get('username')}
@@ -89,13 +90,13 @@ def approval_signature(state, languages, reviewed=None):
         scoped[key] = sorted((row for row in state.get(key, []) if belongs(row)), key=dumps)
     for key in ('acad_schedules', 'acad_exam_calendar'):
         scoped[key] = {k:v for k,v in state.get(key, {}).items() if str(k) in identities}
-    if 'tr' in languages:
+    if not set(languages).isdisjoint(MAIN_LANGUAGES):
         from ortak.plan_ihtiyaci import demand
         staffing = demand(dict(state, planning_demand_language=None))
         if staffing is not None:
             scoped['sp_staffing_result_df'] = staffing.sort_values(['Tarih','Slot']).reset_index(drop=True)
     signature = source_signature(scoped, languages)
-    if 'tr' in languages:
+    if not set(languages).isdisjoint(MAIN_LANGUAGES):
         return signature
     sources = []
     for lang in sorted(languages):
@@ -188,7 +189,7 @@ def submit(state,result,planning_languages=None):
     with connect(path) as db:
         db.execute('BEGIN IMMEDIATE')
         from ortak.donem_kilitleri import assert_transaction_can_plan
-        scope={lang:lang in languages for lang in ('tr','en','ar')}
+        scope=plan_scope(languages)
         assert_transaction_can_plan(db,state,result['period'],result['staff'],scope)
         for row in db.execute("SELECT payload FROM plan_approvals WHERE status='Bekliyor'"):
             pending=loads(row[0]);old=pending['result'];new=item['result']
@@ -241,7 +242,7 @@ def vote(state,ident,approve=True,reason=''):
         if not approval_is_current(state,item,db):
             raise ValueError('Taslak güncel değil. Kaynaklar değişti; bu taslağı reddedip güncel planı yeniden oluşturun.')
         from ortak.donem_kilitleri import assert_transaction_can_plan
-        scope={lang:lang in approval_languages(item) for lang in ('tr','en','ar')}
+        scope=plan_scope(approval_languages(item))
         assert_transaction_can_plan(db,state,item['result']['period'],item['result']['staff'],scope)
         if not ready(item):
             if actor in {v['actor'] for v in item['votes']} or (item.get('manager') or {}).get('actor')==actor:raise ValueError('Aynı gerçek kullanıcı ikinci onayı veremez; hesap görünümü değiştirmek bağımsız onay sayılmaz.')
@@ -259,7 +260,7 @@ def vote(state,ident,approve=True,reason=''):
             if key in item['context']:
                 check[key] = item['context'][key]
         check['plan_ctx'] = item['result']['period']
-        check['planning_languages'] = {lang:lang in approval_languages(item) for lang in ('tr','en','ar')}
+        check['planning_languages'] = plan_scope(approval_languages(item))
         check['planning_result_fingerprint'] = item['fingerprint']
         from ortak.yayin_servisi import publish_plan
         publish_plan(check,item['result'],approval_ticket=ident)

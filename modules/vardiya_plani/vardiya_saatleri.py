@@ -3,6 +3,7 @@
 from datetime import time
 import pandas as pd
 import streamlit as st
+from ortak.personel_esleme import plan_scope
 
 from ortak.planlama import preview_plan,calendar_grid,SHIFT_LABELS,LEAVE_LABELS
 from ortak.planlama_gorunumu import period_banner,coverage_summary,render_shortages,render_issues,coverage_controls
@@ -129,8 +130,7 @@ def render():
     st.subheader('Vardiya Saatleri ve Yerleştirmeler')
     context=period_banner(state)
     if not context:return
-    if state.get('foreign_language_plans'):
-        state['planning_languages']={'tr':True,'en':False,'ar':False}
+    state['planning_languages']=plan_scope()
     coverage_controls(state)
     state['planning_exam_hours']=st.toggle('Sınav saatleri dışında vardiya yazılabilsin',value=state.get('planning_exam_hours',False),key='manual_exam_hours_toggle')
     from ortak.calisma_alani_deposu import save_keys

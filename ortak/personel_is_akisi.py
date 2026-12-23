@@ -59,14 +59,17 @@ def decide(state,item,approve,note='',password=None):
     if approve and next_stage=='Tamamlandı':
         import os
         from ortak.calisma_modu import demo_enabled
-        if not demo_enabled():raise ValueError('Kurumsal personel kaynağı etkin. Bu onayı kurumsal İK yazma adaptörüne bağlamadan yerel personel değişikliği uygulanamaz.')
+        if not demo_enabled() or (item['kind']=='Bilgi Değişikliği' and os.getenv('WFM_PERSONNEL_API_URL')):raise ValueError('Kurumsal personel kaynağı etkin. Bu onayı kurumsal İK yazma adaptörüne bağlamadan yerel personel değişikliği uygulanamaz.')
         ensure_identity(identity)
     with connect(path) as db:
         if approve and next_stage=='Tamamlandı':db.execute('ATTACH DATABASE ? AS kimlik',(identity,))
         db.execute('BEGIN IMMEDIATE')
         old=db.execute('SELECT * FROM personnel_workflows WHERE id=?',(item['id'],)).fetchone()
         if not old or old['version']!=item['version']:raise ValueError('Talep başka bir oturumda değişti. Yenileyin.')
-        new=loads(old['payload']);new['stage']=next_stage if approve else 'Reddedildi'
+        new=loads(old['payload'])
+        if new['stage']!=stage or new['manager']!=item.get('manager'):
+            raise ValueError('Talebin onay aşaması veya yöneticisi değişti. Yenileyin.')
+        new['stage']=next_stage if approve else 'Reddedildi'
         if approve and next_stage=='Tamamlandı':
             v=new['values']
             if new['kind']=='Ekleme':
@@ -78,6 +81,9 @@ def decide(state,item,approve,note='',password=None):
                     from passlib.context import CryptContext
                     hashed=CryptContext(schemes=['pbkdf2_sha256'],deprecated='auto').hash(password)
                 db.execute('INSERT INTO kimlik.users(username,password_hash,employee_id,is_active) VALUES(?,?,?,1)',(v['username'],hashed,eid));new['employee_id']=str(eid)
+            elif new['kind']=='Bilgi Değişikliği':
+                from ortak.personel_bilgi import apply_change
+                apply_change(db,new)
             else:
                 db.execute('UPDATE kimlik.employees SET employment_end=? WHERE employee_id=?',(v['effective_date'],v['employee_id']))
                 from datetime import datetime

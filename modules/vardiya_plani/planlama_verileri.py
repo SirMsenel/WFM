@@ -111,7 +111,7 @@ def collect_inputs(state):
     history_start=min([start-timedelta(days=7)]+[pd.Timestamp(t['start']).date() for t in state.get('group_hour_targets',[])])
     history_end=max([end+timedelta(days=7)]+[pd.Timestamp(t['end']).date() for t in state.get('group_hour_targets',[])])
 
-    from ortak.vardiya_kosullari import TIME_REQUEST, annual_off, condition_label
+    from ortak.vardiya_kosullari import TIME_REQUEST, annual_off, condition_label, legacy_morning, school_travel_minutes
     by_id = {str(p['employee_id']):p for p in employees}
 
     def problem(raw, reason):
@@ -186,17 +186,25 @@ def collect_inputs(state):
         if req.get("status") not in {"Uygulandı", "Onaylandı","Simülasyonda","Kısmen planlandı"} or req.get("queue") in {"TL", "TL_SWAP", "WFM"}:
             continue
         typ = req.get("type")
-        if typ == TIME_REQUEST:
+        morning = typ in (TIME_REQUEST,'Vardiya Talebi') and legacy_morning(req)
+        if typ == TIME_REQUEST or morning:
             who = str(req.get('employee_id') or req.get('created_by'))
             if who in lookup:
                 try:
-                    label = condition_label(req.get('time_condition'))
+                    condition = req.get('time_condition') or {}
+                    if morning:
+                        condition = {k:v for k,v in condition.items() if k in ('start','end')}
+                        label = 'Sabah mesaisi · 06:00–13:00'
+                        if condition:
+                            label += ' · '+condition_label(condition)
+                    else:
+                        label = condition_label(condition)
                     first = pd.Timestamp(req['start_date']).date()
                     last = pd.Timestamp(req.get('end_date') or first).date()
                     if first <= end+timedelta(days=1) and last >= start-timedelta(days=1):
                         by_id[lookup[who]].setdefault('time_requests',[]).append({
                             'start_date':str(first),'end_date':str(last),'condition_label':label,
-                            'time_condition':req['time_condition']})
+                            'time_condition':condition})
                 except (KeyError,ValueError,TypeError) as exc:
                     problem(req,str(exc))
             continue
@@ -293,9 +301,7 @@ def collect_inputs(state):
     for (eid,day,kind,user),finish in last_school_end.items():
         cfg=state.get('academic_transport',{}).get(user,{}).get(kind,{})
         all_cfg=state.get('academic_transport',{}).get(user,{})
-        if 'travel' in all_cfg or 'dorm' in all_cfg:
-            delay=max(30,round(max(float(all_cfg.get('travel_hours',1)) if all_cfg.get('travel') else 0,float(all_cfg.get('dorm_hours',1)) if all_cfg.get('dorm') else 0)*60))
-        else:delay=max(60,int(cfg.get('minutes',60))) if cfg.get('enabled') else 30
+        delay=school_travel_minutes(all_cfg,kind)
         until=finish+timedelta(minutes=delay)
         if cfg.get('enabled') and cfg.get('available_after'):
             selected=datetime.combine(day,time.fromisoformat(cfg['available_after']))

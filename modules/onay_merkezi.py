@@ -11,6 +11,8 @@ def personnel():
     for r in relevant:
         with st.container(border=True):
             st.markdown('#### '+r['kind']+' · '+r['values'].get('full_name','Personel'));st.caption(r['stage']+' · '+r['values'].get('effective_date',''));st.write(r['reason']);note=st.text_input('Karar notu',key='hr_note_'+r['id']);a,b=st.columns(2)
+            from modules.personel_takip.bilgi_degisikligi import comparison
+            comparison(r)
             for col,label,yes in [(a,'Onayla',True),(b,'Reddet',False)]:
                 if col.button(label,key='hr_central_'+r['id']+str(yes)):
                     try:decide(s,r,yes,note);st.rerun()

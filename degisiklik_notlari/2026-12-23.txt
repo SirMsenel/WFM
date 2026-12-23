@@ -1,0 +1,30 @@
+WFM — 23 Aralık 2026 değişiklik notları
+=======================================
+
+1) PERSONEL BİLGİ DEĞİŞİKLİĞİ
+- Personel Ekleme / Ayrılma ekranındaki Bilgi Değişikliği bölümünde ad soyad,
+  kullanıcı adı veya sicil numarasıyla personel aranabilir.
+- Düzenlenen alanların eski ve yeni değerleri kayıttan önce karşılaştırılır.
+- Takım lideri kendi ekibi için yöneticiye talep gönderir. Yönetici onayından
+  sonra Planlama karar verir. Personel onay yetkisi olan Planlama kullanıcıları
+  yerel kaydı doğrudan düzenleyebilir.
+- Yetki, mükerrer sicil ve eş zamanlı değişiklik kontrolleri uygulanır.
+  Değişiklikler gerekçeleriyle birlikte işlem geçmişine kaydedilir.
+- Kullanıcı adı ve hesap rolü korunur. Kurumsal personel kaynağı salt okunur.
+
+2) YURT VE ULAŞIM
+- Ders Programı ekranına Yurt ve Ulaşım bölümü eklendi. Yetkili kullanıcılar
+  kapsamlarındaki personelin bilgilerini toplu olarak inceleyebilir.
+- Okuldan ofise yolculuk en az 30 dakika, ofisten yurda dönüş 0 dakika olabilir.
+- Yurt giriş saati otomatik olarak 23.00 seçilmez. Önceden kaydedilen saatler korunur.
+- Ders ve sınav sonrası vardiya başlangıcında yalnızca okul–ofis süresi kullanılır.
+  Ofis–yurt süresi yurt girişine göre en geç çıkış saatini belirler.
+
+3) DİL BAZLI PLANLAMA
+- Türkçe, Eğitim ve Dış Arama ana planda birlikte değerlendirilir. Vardiya Saatleri,
+  taslak, onay ve yayın adımlarında bu kapsam korunur.
+- İngilizce ve Arapça planları bağımsız kalır.
+
+4) SABAH MESAİSİ TALEBİ
+- Önceki sürümden gelen sabah tercihleri için 06.00 öncesi başlangıçlar engellenir.
+  Güncel Sabah diliminin 08.00–13.00 kuralı korunur.

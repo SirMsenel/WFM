@@ -7,6 +7,24 @@ PERIODS = {'Sabah':('08:00','13:00'), 'Öğlen':('13:00','17:00'), 'Akşam':('17
 TIME_REQUEST = 'Saat Koşulu Talebi'
 
 
+def school_travel_minutes(cfg, kind='class'):
+    if 'travel' in cfg or 'dorm' in cfg:
+        return max(30,round(float(cfg.get('travel_hours') or .5)*60)) if cfg.get('travel') else 30
+    legacy=cfg.get(kind,{})
+    return max(30,int(legacy.get('minutes') or 30)) if legacy.get('enabled') else 30
+
+
+def legacy_morning(req):
+    """Eski tercihlerde sabah bazen yalnızca bir üst saat sınırıyla kayıtlı."""
+    cond = req.get('time_condition') or {}
+    if not isinstance(cond,dict) or 'avoid' in cond or cond.get('period') in PERIODS:
+        return False
+    names = [req.get('shift_preference'), req.get('day_part'), req.get('condition_label'),
+             req.get('shift_period'), req.get('preference'),
+             req.get('period'), cond.get('period')]
+    return any(str(v).strip().casefold().split(' ')[0] in ('sabah','morning') for v in names)
+
+
 def support(person, day, rules):
     return day is not None and str(person['employee_id']) in rules.get('support_days', {}).get(str(day), [])
 
@@ -76,9 +94,9 @@ def condition_label(cond):
 
 
 def respects(req, row, span):
-    cond = req['time_condition']
+    cond = req.get('time_condition') or {}
     first = date.fromisoformat(req['start_date'])
-    last = date.fromisoformat(req['end_date'])
+    last = date.fromisoformat(req.get('end_date') or req['start_date'])
     day = date.fromisoformat(str(row['date'])[:10])
     if 'avoid' in cond:
         if not span:
@@ -94,7 +112,10 @@ def respects(req, row, span):
         return True
     if not span:
         return False
-    if 'period' in cond:
+    if legacy_morning(req):
+        if not time(6) <= span[0].time() < time(13):
+            return False
+    elif 'period' in cond:
         a,b = map(time.fromisoformat,PERIODS[cond['period']])
         return a <= span[0].time() and (not b.hour or span[0].time() < b)
     for field, moment in zip(('start','end'), span):

@@ -124,12 +124,12 @@ def _sync_dorm_request(dorm, curfew, dorm_hours):
         return False
     from ortak.talep_servisi import create_request
     from ortak.calisma_alani_deposu import save_keys
-    note=f"En geç yurt giriş saati {curfew} · Ders/sınav sonrası yurt gecikmesi {dorm_hours:g} saat"
+    note=f"En geç yurt giriş saati {curfew} · Ofis → yurt dönüş süresi {dorm_hours:g} saat"
     try:
         create_request(st.session_state,{"type":"Yurt Giriş Saati","note":note,"start_date":None,"end_date":None,
                        "generated_from":"dorm","generated_ref":ref,"overtime_end":curfew},
                        {"title":"Yurt bilgisi · Gönderim anındaki kayıt",
-                        "rows":[{"En geç yurt giriş saati":curfew,"Yurt gecikmesi (saat)":dorm_hours}]})
+                        "rows":[{"En geç yurt giriş saati":curfew,"Ofis → yurt (saat)":dorm_hours}]})
         save_keys(st.session_state)
         return True
     except (ValueError,TypeError) as exc:
@@ -181,6 +181,32 @@ def _create_exam_requests(year_key, edited):
     return success and bool(rows)
 
 
+def _transport_form(user):
+    transport=st.session_state.setdefault('academic_transport',{}).setdefault(user,{})
+    with st.container(border=True):
+        a,b=st.columns(2);travel=a.toggle('Ulaşım sorunum var',value=transport.get('travel',False),key='travel_flag');dorm=b.toggle('Yurt sorunum var',value=transport.get('dorm',False),key='travel_dorm_flag')
+        travel_hours=a.number_input('Okul → ofis (saat)',.5,6.,max(.5,float(transport.get('travel_hours') or .5)),.5,key='travel_hours') if travel else 0
+        dorm_hours=b.number_input('Ofis → yurt (saat)',0.,6.,float(transport.get('dorm_hours') or 0),.5,key='travel_dorm_hours') if dorm else 0
+        dorm_curfew=None
+        if dorm:
+            saved_curfew=transport.get('dorm_curfew')
+            dorm_curfew=b.selectbox('En geç yurt giriş saati',DORM_CURFEW_OPTIONS,index=DORM_CURFEW_OPTIONS.index(saved_curfew) if saved_curfew in DORM_CURFEW_OPTIONS else None,placeholder='Saat seçin',key='travel_dorm_curfew',
+                                    help='Vardiyanız, bu saatten ofis–yurt yol süresi kadar önce bitecek şekilde planlanır. 00:00 ve sonrası ertesi güne sayılır.')
+        if st.button('Uygunluk Bilgisini Kaydet',key='travel_save'):
+            if travel_hours is None or dorm_hours is None:st.warning('Gecikme sürelerini doldurun.');st.stop()
+            if dorm and not dorm_curfew:
+                st.warning('En geç yurt giriş saatini seçin.')
+                return
+            delay=max(30,round(travel_hours*60))
+            transport.update(travel=travel,dorm=dorm,travel_hours=travel_hours,dorm_hours=dorm_hours,dorm_curfew=dorm_curfew)
+            for kind in ['class','exam']:transport[kind]={'enabled':travel,'minutes':delay,'available_after':None}
+            from ortak.calisma_alani_deposu import save_keys
+            save_keys(st.session_state)
+            sent=_sync_dorm_request(dorm,dorm_curfew,dorm_hours)  # Hata olursa mesajı kendisi gösterir.
+            if sent:st.success(f'Uygunluk bilgisi kaydedildi. En geç yurt giriş saati ({dorm_curfew}) TL onay kuyruğuna gönderildi.')
+            elif not dorm:st.success('Son ders/sınav sonrasındaki ulaşım payı kaydedildi.')
+
+
 def render():
     _ensure_state()
 
@@ -193,27 +219,6 @@ def render():
         return
 
     user = _username()
-    transport=st.session_state.setdefault('academic_transport',{}).setdefault(user,{})
-    with st.container(border=True):
-        a,b=st.columns(2);travel=a.toggle('Ulaşım sorunum var',value=transport.get('travel',False),key='travel_flag');dorm=b.toggle('Yurt sorunum var',value=transport.get('dorm',False),key='travel_dorm_flag');delay=30
-        travel_hours=a.number_input('Ulaşım için gecikme (saat)',1.,6.,float(transport.get('travel_hours',1)),.5,key='travel_hours') if travel else 0
-        dorm_hours=b.number_input('Yurt için gecikme (saat)',.5,6.,float(transport.get('dorm_hours',1)),.5,key='travel_dorm_hours') if dorm else 0
-        dorm_curfew=None
-        if dorm:
-            saved_curfew=transport.get('dorm_curfew') or '23:00'
-            if saved_curfew not in DORM_CURFEW_OPTIONS:saved_curfew='23:00'
-            dorm_curfew=b.selectbox('En geç yurt giriş saati',DORM_CURFEW_OPTIONS,index=DORM_CURFEW_OPTIONS.index(saved_curfew),key='travel_dorm_curfew',
-                                    help='Vardiyanız, bu saatten yurt yol süresi (yukarıdaki gecikme) kadar önce bitecek şekilde planlanır. 00:00 ve sonrası ertesi güne sayılır.')
-        if st.button('Uygunluk Bilgisini Kaydet',key='travel_save'):
-            if travel_hours is None or dorm_hours is None:st.warning('Gecikme sürelerini doldurun.');st.stop()
-            delay=max(30,round(max(travel_hours,dorm_hours)*60));transport.update(travel=travel,dorm=dorm,travel_hours=travel_hours,dorm_hours=dorm_hours,dorm_curfew=dorm_curfew)
-            for kind in ['class','exam']:transport[kind]={'enabled':travel or dorm,'minutes':delay,'available_after':None}
-            from ortak.calisma_alani_deposu import save_keys
-            save_keys(st.session_state)
-            sent=_sync_dorm_request(dorm,dorm_curfew,dorm_hours)  # Hata olursa mesajı kendisi gösterir.
-            if sent:st.success(f'Uygunluk bilgisi kaydedildi. En geç yurt giriş saati ({dorm_curfew}) TL onay kuyruğuna gönderildi.')
-            elif not dorm:st.success('Son ders/sınav sonrasındaki ulaşım payı kaydedildi.')
-
     col1, col2 = st.columns([1, 1])
     with col1:
         year = st.selectbox("Yıl", options=[2026, 2027, 2028], index=0, key="acad_year")
@@ -221,12 +226,15 @@ def render():
         st.write("")
         st.write("")
 
-    tab1, tab2, tab3, tab4 = st.tabs([
+    tab1, tab2, tab3, tab4, transport_tab = st.tabs([
         "🌱 Bahar",
         "🍂 Güz",
         "🕌 Bayram Talebi",
         "📝 Sınav Takvimi",
+        "Yurt ve Ulaşım",
     ])
+    with transport_tab:
+        _transport_form(user)
 
     # -------------------------
     # BAHAR

@@ -2,7 +2,7 @@
 from copy import deepcopy
 import pandas as pd
 from ortak.talep_servisi import _store,now
-from ortak.vardiya_kosullari import TIME_REQUEST,respects
+from ortak.vardiya_kosullari import TIME_REQUEST,respects,legacy_morning
 
 
 def decide(state,req,action,note=''):
@@ -42,7 +42,7 @@ def _publication_decision(req,bykey,identities,start,end,actor):
         fits=bool(row and row.get('shift_code')==code)
         if row and code=='YILLIK_IZIN' and row.get('annual_off') and row.get('shift_code')=='OFF':
             fits=True
-        if row and req.get('type')==TIME_REQUEST:
+        if row and (req.get('type')==TIME_REQUEST or (req.get('type')=='Vardiya Talebi' and legacy_morning(req))):
             from modules.vardiya_plani.vardiya_motoru import bounds
             fits=respects(req,row,bounds(row))
         if fits and code in {'GECE','MESAI','WORK'}:

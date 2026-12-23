@@ -13,8 +13,16 @@ from ortak.personel_esleme import work_group
 def render():
     state=st.session_state;profile=state.get('profile') or {};caps=permissions(state)
     st.subheader('Personel Ekleme / Ayrılma')
-    if 'personel_talebi' in caps:
-        kind=st.radio('Personel işlemi',['Ekleme','Ayrılma'],horizontal=True,key='hr_kind')
+    from ortak.personel_bilgi import KIND
+    from modules.personel_takip.bilgi_degisikligi import editor, comparison
+    actions=['Ekleme','Ayrılma'] if 'personel_talebi' in caps else []
+    if ((profile.get('position')=='tl' and 'personel_talebi' in caps) or
+            (profile.get('position')=='wfm' and 'personel_onayla' in caps)):
+        actions.append(KIND)
+    kind=st.radio('Personel işlemi',actions,horizontal=True,key='hr_kind') if actions else None
+    if kind==KIND:
+        editor(state)
+    elif kind:
         values={}
         if kind=='Ekleme':
             a,b=st.columns(2)
@@ -48,6 +56,7 @@ def render():
     ident=st.selectbox('İncelenecek personel talebi',[p['id'] for p in items],key='hr_review')
     item=next(p for p in items if p['id']==ident)
     st.write('**Gerekçe:** '+item['reason'])
+    comparison(item)
     if item['stage'] not in {'Yönetici onayı','Planlama onayı'}:return
     can=(item['stage']=='Yönetici onayı' and 'personel_incele' in caps) or (item['stage']=='Planlama onayı' and 'personel_onayla' in caps)
     if not can:st.info('Talep '+item['stage']+' aşamasında.');return

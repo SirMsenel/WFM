@@ -2,6 +2,21 @@
 import pandas as pd
 import streamlit as st
 from ortak.personel import get_people,visible_people
+from ortak.vardiya_kosullari import school_travel_minutes
+
+
+def transport_rows(state,profile):
+    rows=[]
+    for p in visible_people(profile,get_people(state)):
+        user=p.get('username')
+        cfg=state.get('academic_transport',{}).get(user,{})
+        if p.get('work_type')!='akademi' and not cfg:continue
+        rows.append({'Personel':p['full_name'],'Sicil no':p.get('sicil_no') or str(p['employee_id']),
+                     'Kullanıcı adı':user,'Takım lideri':p.get('team_lead'),
+                     'Okul → ofis':f'{school_travel_minutes(cfg)} dk' if cfg else 'Kayıt yok',
+                     'Ofis → yurt':f"{round(float(cfg.get('dorm_hours') or 0)*60)} dk" if cfg.get('dorm') else '—',
+                     'En geç yurt girişi':(cfg.get('dorm_curfew') or 'Belirtilmedi') if cfg.get('dorm') else '—'})
+    return rows
 
 
 def academic_records(state,profile):
@@ -24,14 +39,19 @@ def render_academic_browser(state):
     from html import escape
     from math import ceil
     from ortak.cagri_tahmin_servisi import DAY_NAMES
-    profile=state.get('profile') or {};data=academic_records(state,profile)
+    profile=state.get('profile') or {}
     a,b=st.columns([2,1])
-    query=a.text_input('Ders ve sınav kayıtlarında personel ara',placeholder='Ad soyad veya takım lideri',key='academic_staff_search')
-    kinds=['Dersler','Sınavlar','Bayram']
+    query=a.text_input('Personel ara',placeholder='Ad soyad, sicil, kullanıcı adı veya takım lideri',key='academic_staff_search')
+    kinds=['Dersler','Sınavlar','Bayram','Yurt ve Ulaşım']
     with st.container(key='academic_staff_kind_section_tabs'):
         kind=st.segmented_control('Okul bilgisi',kinds,default='Dersler',key='academic_staff_kind',label_visibility='collapsed') or 'Dersler'
-    rows=[r for r in data[kind] if not query or query.casefold() in ' '.join(str(v) for v in r.values()).casefold()]
+    from ortak.personel_esleme import key
+    records=transport_rows(state,profile) if kind=='Yurt ve Ulaşım' else academic_records(state,profile)[kind]
+    rows=[r for r in records if not query or key(query) in key(' '.join(str(v) for v in r.values()))]
     if not rows:st.info('Bu kapsamda kayıt bulunamadı.');return
+    if kind=='Yurt ve Ulaşım':
+        st.dataframe(rows,hide_index=True,use_container_width=True)
+        return
     grouped={}
     for r in rows:grouped.setdefault((r['Kullanıcı adı'],r['Dönem']),[]).append(r)
     pages=max(1,ceil(len(grouped)/8));page=b.number_input('Sayfa',min_value=1,max_value=pages,value=1,key='school_cards_page_'+kind)

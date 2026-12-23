@@ -2,6 +2,7 @@
 from copy import deepcopy
 import pandas as pd
 import streamlit as st
+from ortak.personel_esleme import plan_scope
 
 from ortak.planlama_gorunumu import period_banner,render_shortages,render_issues,blocking_issues
 from modules.vardiya_plani.planlama_verileri import fingerprint
@@ -98,7 +99,7 @@ def _publish(state,result,stale):
         try:
             if approvals:
                 from ortak.yayin_onaylari import submit
-                ident=submit(state,result);state['draft_submission_receipt']=ident;st.success('Türkçe taslak onay sırasında · '+ident)
+                ident=submit(state,result);state['draft_submission_receipt']=ident;st.success('Ana plan onay sırasında · '+ident)
             else:
                 from ortak.yayin_servisi import publish_plan
                 publish_plan(state,result);st.success('Plan yayınlandı ve kayıt merkezine işlendi.')
@@ -125,7 +126,7 @@ def render():
     from ortak.donem_kilitleri import render_guard
     from ortak.personel import planner_people
     planner_people(state)
-    if not render_guard(state,{'tr':True,'en':False,'ar':False}):return
+    if not render_guard(state,plan_scope()):return
     result=state.get('planning_result')
     if result is None:
         st.info('Önce Oluştur & Kontrol ekranında otomatik vardiya taslağı oluşturun.');return

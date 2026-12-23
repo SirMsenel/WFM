@@ -1,4 +1,5 @@
 import streamlit as st
+from ortak.personel_esleme import MAIN_LANGUAGES, plan_scope
 from ortak.yayin_onaylari import proposals,vote
 from ortak.takvim_gorunumu import render_calendar
 
@@ -14,7 +15,7 @@ def render():
     result=item['result']
     from ortak.planlama_gorunumu import coverage_summary,coverage_comparison_matrix,styled_coverage_comparison,roster_summary,daily_gap_summary,daily_coverage_summary,erlang_summary_cards
     roster_summary(result,'Yayınlanacak Planın Personel Özeti')
-    if 'tr' in item.get('languages',[]):erlang_summary_cards(result)
+    if not set(item.get('languages',[])).isdisjoint(MAIN_LANGUAGES):erlang_summary_cards(result)
     coverage_summary(result,'Planın Doluluk ve Açık Özeti')
     daily_coverage_summary(result)
     daily_gap_summary(result)
@@ -45,7 +46,7 @@ def render():
         st.caption('Bu plan için iki planlamacı onayı yeterlidir.');return
     from ortak.donem_kilitleri import render_guard
     from ortak.yayin_onaylari import approval_languages,is_current,ready
-    scope={lang:lang in approval_languages(item) for lang in ('tr','en','ar')}
+    scope=plan_scope(approval_languages(item))
     allowed=render_guard(s,scope,result['period'],result['staff'])
     fresh=is_current(s,item)
     if not fresh:st.warning('Bu taslak kontrol edildikten sonra kaynaklar değişmiş. Reddedip güncel planı yeniden oluşturun.')

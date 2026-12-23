@@ -57,6 +57,15 @@ def work_label(row):
     return text(row.get('work_type_name')) or WORK_LABELS.get(group, group) or 'Belirtilmemiş'
 
 
+MAIN_LANGUAGES = ('tr','training','outbound')
+
+
+def plan_scope(languages=MAIN_LANGUAGES):
+    """Ana planın ve tek dil onaylarının kapsamını bütün adımlarda koru."""
+    selected = set(languages)
+    return {lang:lang in selected for lang in sorted(selected | set(MAIN_LANGUAGES) | {'en','ar'})}
+
+
 def language_in_scope(scope, language):
     # Eski seçimler yalnızca en/ar bayraklarını taşır. Tek dil seçiliyse yeni
     # çağrı kategorileri o dilin kapasitesine kendiliğinden katılmaz.

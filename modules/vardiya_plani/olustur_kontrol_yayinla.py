@@ -2,6 +2,7 @@
 from itertools import permutations
 import pandas as pd
 import streamlit as st
+from ortak.personel_esleme import plan_scope
 
 from modules.vardiya_plani.vardiya_motoru import generate_plan
 from modules.vardiya_plani.planlama_verileri import collect_inputs,fingerprint
@@ -123,7 +124,7 @@ def render():
         st.caption('Bu yaklaşım kural-temelli ve deterministiktir: aynı veri ve kuralla aynı sonucu üretir. Küresel matematiksel optimum garantisi yerine, uygulanabilir en yüksek yerel ihtiyaç kazanımını hedefler.')
     # Ana motor Türkçe planı oluşturur. Yabancı dil kapasitesi yalnızca bağımsız
     # dil planında kişi bazında ana plana aktarılan sabit vardiyalardan gelir.
-    language_scope={'tr':True,'en':False,'ar':False}
+    language_scope=plan_scope()
     if state.get('planning_languages')!=language_scope:
         state['planning_languages']=language_scope;save_keys(state)
     render_foreign_plan_status(state,context)
