@@ -7,9 +7,6 @@ WFM — 24 Aralık 2026 değişiklik notları
 - Seçilen saatlerde her yarım saate en az belirlenen sayıda aktif personel
   yazılır. Varsayılan 08.00–00.00 arası 2 kişidir; 0 seçilirse uygulanmaz.
   Sağlanamayan günler kural hatası olarak gösterilir.
-- Haftalık OFF sayısı seçili gruplarda (varsayılan Full Time ve Dış kaynak) tam
-  uygulanır. İhtiyaç dolduğu için kişiye kuraldan fazla OFF verilmez; vardiya
-  yazılamayan günler nedeniyle bildirilir.
 
 2) YABANCI DİL PLANI EKRANI
 - Toplu Güncelleme ile aynı vardiya birden çok kişiye ve güne tek seferde yazılır.
@@ -31,11 +28,21 @@ WFM — 24 Aralık 2026 değişiklik notları
 - Ders programına sınırsız satır eklenebilir. Hatalı saat girişi açıklanır.
 - Ofis → okul süresi eklendi. Ders veya sınavdan önceki vardiya bu süre kadar
   erken biter. Süre girilmemiş eski kayıtlarda dönüş süresi kullanılır.
+- Otomatik 30 dakikalık yol payı kaldırıldı. Ulaşım sorunu girmeyen personele ek
+  süre uygulanmaz; girenlerde süre alanları boş gelir ve personel tarafından
+  doldurulur.
 
 6) DÜZELTMELER
 - "En geç 18.00'de çıkış" gibi saat koşullarında gece yarısı ve sonrası biten
   vardiyalar artık erken çıkış sayılmaz.
 - Dış kaynak yöneticisinin kodda yazılı adı örnek bir adla değiştirildi.
+
+7) HAFTALIK OFF SAYISI
+- Dış Kaynak, Akademi ve Full Time kurallarındaki "Haftalık OFF sayısı" Türkçe
+  dahil bütün dillerde uygulanır. İhtiyaç dolsa bile kişiye kuraldan fazla OFF
+  verilmez; vardiya yazılamayan günler nedeniyle bildirilir.
+- Bu vardiyalar fazla personel sınırını aşabilir.
+- Yabancı dil kurallarında OFF için ayrı grup seçimi yoktur.
 
 NOT
 - Demo veritabanları bu sürüme dahil değildir.

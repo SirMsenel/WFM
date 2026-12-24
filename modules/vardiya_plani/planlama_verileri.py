@@ -243,7 +243,7 @@ def collect_inputs(state):
         # Saati bilinmeyen sınavda gün zaten tamamen kapalıdır.
         if finish-begin<timedelta(days=1):
             travel=to_school_minutes(state.get('academic_transport',{}).get(user,{}),kind)
-            unavailable.setdefault(eid,[]).append((begin-timedelta(minutes=travel),begin))
+            if travel:unavailable.setdefault(eid,[]).append((begin-timedelta(minutes=travel),begin))
     for user,terms in (state.get('acad_exam_calendar') or {}).items():
         if user in excluded:continue
         for data in terms.values():
@@ -314,7 +314,7 @@ def collect_inputs(state):
         if cfg.get('enabled') and cfg.get('available_after'):
             selected=datetime.combine(day,time.fromisoformat(cfg['available_after']))
             until=max(until,selected)
-        unavailable.setdefault(eid,[]).append((finish,until))
+        if until>finish:unavailable.setdefault(eid,[]).append((finish,until))
 
     # Yurt sorunu olan akademi personeli yurda en geç giriş saatinde varmalıdır:
     # vardiya, giriş saatinden yurt yol süresi (dorm_hours) kadar önce biter.

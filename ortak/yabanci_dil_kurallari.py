@@ -1,8 +1,7 @@
 """Yabancı dil planlarının kendi kuralları (shift_rules['foreign_language'])."""
 import pandas as pd
 
-# exact_off_groups: OFF sayısı "en az" değil, tam olarak uygulanan çalışma grupları.
-DEFAULTS = {'min_active':2, 'min_start':'08:00', 'min_end':'00:00', 'exact_off_groups':['fulltime','dis_kaynak']}
+DEFAULTS = {'min_active':2, 'min_start':'08:00', 'min_end':'00:00'}
 
 
 def foreign_rules(rules):

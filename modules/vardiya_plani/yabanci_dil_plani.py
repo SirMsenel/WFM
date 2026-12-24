@@ -174,9 +174,8 @@ def _build(state,lang,demand,edited_rows=None):
         ids = {str(p['employee_id']) for p in staff}
         fixed.extend(r for r in prior.get('plan',[]) if r.get('source')=='foreign_manual' and str(r['employee_id']) in ids
                      and (str(r['employee_id']),str(r['date'])) not in locked)
-    from ortak.yabanci_dil_kurallari import foreign_rules,min_active_issues,with_min_active
+    from ortak.yabanci_dil_kurallari import min_active_issues,with_min_active
     demand=with_min_active(_foreign_demand(demand),state['shift_rules'])
-    exact_off=foreign_rules(state['shift_rules'])['exact_off_groups']
     order=[g for g in state.get('plan_group_priority',[]) if g in state['shift_rules']['work_type']]
     if set(order)!=set(state['shift_rules']['work_type']):order=list(state['shift_rules']['work_type'])
     ctx=state['plan_ctx']
@@ -207,7 +206,7 @@ def _build(state,lang,demand,edited_rows=None):
     if edited_rows is None:trials.extend((order,True) for order in orders)
     for candidate_order,prioritize_first in trials:
         if prioritize_first and best_score[0]==0:break
-        candidate=generate_plan(staff,demand,scoped_rules,list(candidate_order),ctx['start'],ctx['end'],fixed=fixed,history=history,unavailable=unavailable,auto_fill=edited_rows is None,strict_capacity=True,hour_targets=state.get('group_hour_targets',[]),languages=check['planning_languages'],exclude_early_hours=options.get('exclude_early',False),auto_night=options.get('auto_night',False),prioritize_first_seat=prioritize_first,exact_off_groups=exact_off)
+        candidate=generate_plan(staff,demand,scoped_rules,list(candidate_order),ctx['start'],ctx['end'],fixed=fixed,history=history,unavailable=unavailable,auto_fill=edited_rows is None,strict_capacity=True,hour_targets=state.get('group_hour_targets',[]),languages=check['planning_languages'],exclude_early_hours=options.get('exclude_early',False),auto_night=options.get('auto_night',False),prioritize_first_seat=prioritize_first)
         counted=candidate['coverage'][candidate['coverage']['Sayaca Dahil']] if 'Sayaca Dahil' in candidate['coverage'] else candidate['coverage']
         hard=sum(row.get('severity')!='warning' for row in candidate.get('issues',[]))
         score=(int(((counted['İhtiyaç']>0)&(counted['Atanan']==0)).sum()),float(counted['Eksik'].sum()),int((counted['Eksik']>0).sum()),hard,float(counted['Fazla'].sum()))

@@ -48,10 +48,7 @@ def foreign_controls(rules):
             begin = clock('Kural başlangıcı',value=time.fromisoformat(saved['min_start']),key='foreign_min_start').strftime('%H:%M')
         with c:
             end = clock('Kural bitişi',value=time.fromisoformat(saved['min_end']),key='foreign_min_end').strftime('%H:%M')
-        groups = st.multiselect('Haftalık OFF sayısı tam uygulanacak gruplar',list(WORK_LABELS),default=[g for g in saved['exact_off_groups'] if g in WORK_LABELS],
-                                format_func=WORK_LABELS.get,key='foreign_exact_off',
-                                help='Seçili gruplarda dil ihtiyacı dolsa bile kalan iş günlerine vardiya yazılır; kişi kuraldaki OFF sayısından fazla OFF yapmaz. Bu vardiyalar fazla personel sınırını aşabilir.')
-        rules['foreign_language'] = {'min_active':int(minimum),'min_start':begin,'min_end':end,'exact_off_groups':groups}
+        rules['foreign_language'] = {'min_active':int(minimum),'min_start':begin,'min_end':end}
 
 
 def render():
@@ -84,7 +81,7 @@ def render():
             limit=float(rule.get('shift_total_hours_max',rule.get('shift_total_hours',7)))
             if s.get('p7_min_'+group,0)>limit:s['p7_min_'+group]=limit
             rule['min_shift_hours']=number('En az vardiya (saat)',.5,float(rule.get('shift_total_hours_max',rule.get('shift_total_hours',7))),min(float(rule.get('min_shift_hours',4)),float(rule.get('shift_total_hours_max',rule.get('shift_total_hours',7)))),.5,key='p7_min_'+group)
-            rule['min_off_days']=number('Haftalık en az OFF',1,6,int(rule.get('min_off_days',2 if group=='fulltime' else 1)),key='p7_off_'+group)
+            rule['min_off_days']=number('Haftalık OFF sayısı',1,6,int(rule.get('min_off_days',2 if group=='fulltime' else 1)),key='p7_off_'+group,help='Bütün dillerde geçerlidir. İhtiyaç dolsa bile kalan iş günlerine vardiya yazılır; bu vardiyalar fazla personel sınırını aşabilir.')
             rule['preferred_off_days']=st.multiselect('Öncelikli OFF günleri',list(range(7)),default=rule.get('preferred_off_days',[]),format_func=lambda i:DAY_NAMES[i],key='p7_pref_'+group)
             rule['max_consecutive_days']=number('Üst üste en fazla gün',1,6,int(rule.get('max_consecutive_days',6)),key='p7_consecutive_'+group)
             rule['min_rest_hours']=number('En az dinlenme',11,24,int(rule.get('min_rest_hours',11)),key='p7_rest_'+group)

@@ -107,10 +107,10 @@ class CapacityTests(Base):
   from ortak.statuler import meal_plan;from statu_sabitleri import legacy_defaults as defaults
   s={'status_rules':dict(defaults(),enabled=True)};coverage=demand(slots=range(1,49));coverage['İhtiyaç']=1;coverage['Atanan']=3;coverage['Eksik']=0;coverage['Fazla']=2
   meals,result,issues=meal_plan(s,[row(code='GECE',start='00:00',end='08:00')],coverage,[emp()]);self.assertFalse(issues);self.assertEqual(len([x for x in meals if x['kind']=='Yemek']),1);self.assertTrue(all(pd.Timestamp(x['end'])<=pd.Timestamp(DAY)+pd.Timedelta(hours=8) for x in meals));self.assertAlmostEqual(result['Mola kaybı'].sum(),3.)
- def test_class_default_buffer_and_transport(self):
+ def test_class_without_default_buffer_and_transport(self):
   from modules.vardiya_plani.planlama_verileri import collect_inputs
   s=self.s;s['employees_cache'][0]['work_type']='akademi';s['acad_schedules']={'u1':{'2026-Güz':{'Saat':['08:00-12:00'],'Pazartesi':['Ders']}}}
-  blocks=collect_inputs(s)[3]['1'];self.assertTrue(any(b==pd.Timestamp(DAY)+pd.Timedelta(hours=12,minutes=30) for a,b in blocks))
+  blocks=collect_inputs(s)[3]['1'];self.assertEqual([b for a,b in blocks],[pd.Timestamp(DAY)+pd.Timedelta(hours=12)])  # ulaşım girilmediyse ek süre yok
   s['academic_transport']={'u1':{'class':{'enabled':True,'minutes':60,'available_after':'14:00'}}};blocks=collect_inputs(s)[3]['1'];self.assertTrue(any(b==pd.Timestamp(DAY)+pd.Timedelta(hours=14) for a,b in blocks))
  def test_operations_metrics_ingest_and_real_service_level(self):
   from ortak.tahmin_kayit_servisi import ingest_actuals,capture_forecast,compare

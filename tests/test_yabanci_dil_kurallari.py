@@ -8,6 +8,7 @@ from test_planning import DAY, demand, emp
 from ortak.varsayilan_kurallar import default_shift_rules
 from modules.takip.ders_programi import clean_schedule
 from modules.vardiya_plani.planlama_verileri import collect_inputs
+from modules.vardiya_plani.vardiya_motoru import generate_plan
 from modules.vardiya_plani.yabanci_dil_plani import _apply_changes, _build, bulk_changes, reset_plan
 from ortak.eksik_aksiyonlari import rule_badge
 from ortak.planlama_gorunumu import headcount
@@ -54,9 +55,21 @@ class ForeignRules(unittest.TestCase):
         for eid in map(str,range(1,6)):
             off = sorted(r['date'] for r in result['plan'] if r['employee_id']==eid and r['shift_code']=='OFF')
             self.assertEqual([pd.Timestamp(d).weekday() for d in off],[5,6])
-        s['shift_rules']['foreign_language'] = {'exact_off_groups':[]}
-        loose = _build(s,'en',s['language_demands']['en'])
-        self.assertGreater(sum(r['shift_code']=='OFF' and int(r['employee_id'])<6 for r in loose['plan']),10)
+
+    def test_off_count_comes_from_group_rule_in_every_language(self):
+        # İhtiyaç bir kişiyle dolsa da herkes grubunun kuralındaki kadar OFF yapar.
+        people = [dict(p,language='tr') for p in team(3,2)]+[dict(emp('6','dis_kaynak'),language='tr')]
+        s = state_for(people)
+        s['shift_rules']['work_type']['dis_kaynak']['min_off_days'] = 1
+        s['shift_rules']['work_type']['akademi']['min_off_days'] = 3
+        staff,fixed,history,unavailable,_ = collect_inputs(s)
+        plan = generate_plan(staff,s['sp_staffing_result_df'],s['shift_rules'],s['plan_group_priority'],DAY,s['plan_ctx']['end'],
+                             fixed=fixed,history=history,unavailable=unavailable)['plan']
+        off = {p['employee_id']:sum(r['shift_code']=='OFF' for r in plan if r['employee_id']==str(p['employee_id'])) for p in people}
+        self.assertEqual([off[p['employee_id']] for p in people],[2,2,2,3,3,1])
+        # Dönemin son gecesi, ihtiyacı bilinmeyen ertesi güne taşılmaz.
+        last = [r for r in plan if r['date']==str(s['plan_ctx']['end']) and r['start']]
+        self.assertTrue(all(r['end']=='00:00' or r['end']>r['start'] for r in last))
 
     def test_bulk_update_skips_locked_rows_and_reset_keeps_need(self):
         s = state_for(team(2,2),days=2)
@@ -115,9 +128,11 @@ class SchoolTravel(unittest.TestCase):
     def test_office_to_school_time_is_reserved_before_class(self):
         def at(hour,minute=0):return datetime.combine(DAY,time(hour,minute))
         self.assertIn((at(12),at(14)),self.blocks({'travel':True,'travel_hours':1,'to_school_hours':2}))
-        # Alanı olmayan eski kayıt dönüş süresini kullanır; kayıt yoksa 30 dakika.
+        # Alanı olmayan eski kayıt dönüş süresini kullanır.
         self.assertIn((at(13),at(14)),self.blocks({'travel':True,'travel_hours':1}))
-        self.assertIn((at(13,30),at(14)),self.blocks(None))
+        # Ulaşım sorunu girilmediyse yalnızca ders saati kapalıdır.
+        for transport in (None,{'travel':False,'travel_hours':0,'dorm':False}):
+            self.assertEqual(self.blocks(transport),[(at(14),at(16))])
 
     def test_schedule_accepts_unlimited_rows_and_explains_bad_time(self):
         rows = [{'Saat':f'{h}:00–{h+1}:00','Pazartesi':'Ders','Salı':None} for h in range(8,20)]

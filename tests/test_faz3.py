@@ -124,9 +124,9 @@ class AdditionalIntegrationTests(Base):
  def test_school_start_uses_only_office_trip(self):
   from modules.vardiya_plani.planlama_verileri import collect_inputs
   self.s['employees_cache'][0]['work_type']='akademi';self.s['acad_schedules']={'u1':{'2026-Güz':{'Saat':['08:00-12:00'],'Pazartesi':['Ders']}}};self.s['academic_transport']={'u1':{'travel':True,'travel_hours':1,'dorm':True,'dorm_hours':2}};blocks=collect_inputs(self.s)[3]['1'];self.assertTrue(any(b==pd.Timestamp(DAY)+pd.Timedelta(hours=13) for a,b in blocks));self.assertFalse(any(b==pd.Timestamp(DAY)+pd.Timedelta(hours=14) for a,b in blocks))
- def test_half_hour_dorm_delay_is_not_forced_to_one_hour(self):
+ def test_dorm_time_adds_no_school_travel(self):
   from modules.vardiya_plani.planlama_verileri import collect_inputs
-  self.s['employees_cache'][0]['work_type']='akademi';self.s['acad_schedules']={'u1':{'2026-Güz':{'Saat':['08:00-12:00'],'Pazartesi':['Ders']}}};self.s['academic_transport']={'u1':{'travel':False,'dorm':True,'dorm_hours':.5}};blocks=collect_inputs(self.s)[3]['1'];self.assertTrue(any(b==pd.Timestamp(DAY)+pd.Timedelta(hours=12,minutes=30) for a,b in blocks))
+  self.s['employees_cache'][0]['work_type']='akademi';self.s['acad_schedules']={'u1':{'2026-Güz':{'Saat':['08:00-12:00'],'Pazartesi':['Ders']}}};self.s['academic_transport']={'u1':{'travel':False,'dorm':True,'dorm_hours':.5}};blocks=collect_inputs(self.s)[3]['1'];self.assertEqual([b for a,b in blocks],[pd.Timestamp(DAY)+pd.Timedelta(hours=12)])
  def test_dorm_curfew_blocks_work_after_selected_time(self):
   from modules.vardiya_plani.planlama_verileri import collect_inputs
   self.s['employees_cache'][0]['work_type']='akademi';self.s['academic_transport']={'u1':{'dorm':True,'dorm_hours':1,'dorm_curfew':'22:30'}};blocks=collect_inputs(self.s)[3]['1'];day=pd.Timestamp(DAY);self.assertIn((day+pd.Timedelta(hours=21,minutes=30),day+pd.Timedelta(days=1,hours=6)),blocks)  # 22:30 giriş − 1 saat yurt yolu

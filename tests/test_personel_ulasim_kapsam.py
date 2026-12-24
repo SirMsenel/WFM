@@ -126,6 +126,11 @@ def test_dorm_ui_no_implicit_curfew(s):
     assert app.number_input(key='travel_hours').min==.5
     assert app.number_input(key='travel_dorm_hours').min==0
     assert app.selectbox(key='travel_dorm_curfew').value is None
+    assert app.number_input(key='travel_hours').value is None
+    app.button(key='travel_save').click().run()
+    assert not app.session_state['academic_transport']['u1'].get('travel')
+    app.number_input(key='travel_hours').set_value(1.)
+    app.number_input(key='travel_to_school_hours').set_value(.5).run()
     app.button(key='travel_save').click().run()
     assert not app.session_state['academic_transport']['u1'].get('dorm_curfew')
     app.selectbox(key='travel_dorm_curfew').select('22:00').run()

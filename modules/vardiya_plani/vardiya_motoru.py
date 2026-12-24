@@ -60,8 +60,16 @@ def _limit(value):
     return result + 1440 if result < 8 * 60 else result
 
 
+def weekly_work_days(group, rule):
+    """Grup kuralındaki OFF sayısından haftalık çalışma günü sayısı."""
+    limit = min(int(rule.get('max_days_per_week',rule.get('max_days_per_week_default',7))),7-int(rule.get('min_off_days',0)))
+    if group == 'fulltime':
+        return min(6,7-int(rule.get('min_off_days',1))) if rule.get('allow_6th_day',False) else min(5,limit)
+    return limit
+
+
 def generate_plan(employees, demand, rules, group_order, start, end, fixed=(),
-                  history=(), unavailable=None, auto_fill=True, strict_capacity=True, hour_targets=(), languages=None, exclude_early_hours=False, reject_invalid_sources=(), auto_night=False,auto_excluded_ids=(),gap_overstaff_limit=None,prioritize_first_seat=False,exact_off_groups=()):
+                  history=(), unavailable=None, auto_fill=True, strict_capacity=True, hour_targets=(), languages=None, exclude_early_hours=False, reject_invalid_sources=(), auto_night=False,auto_excluded_ids=(),gap_overstaff_limit=None,prioritize_first_seat=False):
     """Return plan/coverage/issues. Never mutates caller-owned rows or tables.
 
     Fixed rows are ordered by source precedence. Conflicting rows are reported
@@ -235,11 +243,7 @@ def generate_plan(employees, demand, rules, group_order, start, end, fixed=(),
             problems.append("Ders/sınav, ulaşım veya yurt giriş saati kısıtıyla çakışıyor")
         week = day.isocalendar()[:2]
         working_days = {date.fromisoformat(str(r["date"])[:10]) for r in prior if bounds(r)}
-        max_days = int(rule.get("max_days_per_week", rule.get("max_days_per_week_default", 7)))
-        max_days=min(max_days,7-int(rule.get('min_off_days',0)))
-        if group == "fulltime" and rule.get("allow_6th_day",False):max_days=min(6,7-int(rule.get('min_off_days',1)))
-        if group == "fulltime" and not rule.get("allow_6th_day", False):
-            max_days = min(5, max_days)
+        max_days = weekly_work_days(group,rule)
         if len({d for d in working_days | {day} if d.isocalendar()[:2] == week}) > max_days:
             problems.append(f"Haftalık çalışma günü sınırı aşılıyor: en fazla {max_days} gün")
         consecutive=min(6,int(rule.get('max_consecutive_days',max_days)))
@@ -572,7 +576,7 @@ def generate_plan(employees, demand, rules, group_order, start, end, fixed=(),
         for day in days:
             weeks[day.isocalendar()[:2]].append(day)
         for week in (w for w in weeks.values() if len(w)==7):
-            target = 7-int(rule.get('min_off_days',max(1,7-int(rule.get('max_days_per_week',rule.get('max_days_per_week_default',6))))))
+            target = min(6,weekly_work_days(group,rule))
             for eid in members:
                 def free_days():
                     return [d for d in week if (eid,d) not in occupied and (eid,d) not in off_days and on_line(eid,d)]
@@ -583,6 +587,9 @@ def generate_plan(employees, demand, rules, group_order, start, end, fixed=(),
                     for day in free_days():
                         preferred = day.weekday() in rule.get('preferred_off_days',[])
                         for begin, length, row, ix in shift_options(group,day,durations):
+                            # İhtiyacı bilinmeyen saate (dönemin son gecesi) taşan vardiya yazılmaz.
+                            if len(ix) != length//30:
+                                continue
                             active = ix[effective[ix]]
                             gain = int(np.count_nonzero(covered[active]<required[active]))
                             row.update(employee_id=eid,note='Haftalık çalışma günü tamamlandı')
@@ -749,7 +756,7 @@ def generate_plan(employees, demand, rules, group_order, start, end, fixed=(),
                     break
 
         group_durations[group] = durations
-        if not recover and group in exact_off_groups:
+        if not recover:
             complete_weeks(group, members, off_days, durations)
     if auto_fill and floor is not None:
         complete_floor(group_durations)

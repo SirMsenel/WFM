@@ -8,16 +8,17 @@ TIME_REQUEST = 'Saat Koşulu Talebi'
 
 
 def school_travel_minutes(cfg, kind='class'):
+    """Okuldan ofise yol. Personel ulaşım sorunu girmediyse süre eklenmez."""
     if 'travel' in cfg or 'dorm' in cfg:
-        return max(30,round(float(cfg.get('travel_hours') or .5)*60)) if cfg.get('travel') else 30
+        return round(float(cfg.get('travel_hours') or 0)*60) if cfg.get('travel') else 0
     legacy=cfg.get(kind,{})
-    return max(30,int(legacy.get('minutes') or 30)) if legacy.get('enabled') else 30
+    return int(legacy.get('minutes') or 0) if legacy.get('enabled') else 0
 
 
 def to_school_minutes(cfg, kind='class'):
     """Ders/sınav öncesinde ofisten okula yol. Eski kayıtlarda alan yoksa dönüş süresi kadardır."""
     if cfg.get('travel') and cfg.get('to_school_hours') is not None:
-        return max(30,round(float(cfg['to_school_hours'])*60))
+        return round(float(cfg['to_school_hours'])*60)
     return school_travel_minutes(cfg,kind)
 
 
