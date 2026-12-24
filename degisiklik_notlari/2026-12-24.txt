@@ -1,0 +1,41 @@
+WFM — 24 Aralık 2026 değişiklik notları
+=======================================
+
+1) YABANCI DİL KURALLARI
+- Vardiya Kuralları ekranına "Yabancı dil kuralları" kutusu eklendi. Yalnızca
+  İngilizce ve Arapça planlarında geçerlidir.
+- Seçilen saatlerde her yarım saate en az belirlenen sayıda aktif personel
+  yazılır. Varsayılan 08.00–00.00 arası 2 kişidir; 0 seçilirse uygulanmaz.
+  Sağlanamayan günler kural hatası olarak gösterilir.
+- Haftalık OFF sayısı seçili gruplarda (varsayılan Full Time ve Dış kaynak) tam
+  uygulanır. İhtiyaç dolduğu için kişiye kuraldan fazla OFF verilmez; vardiya
+  yazılamayan günler nedeniyle bildirilir.
+
+2) YABANCI DİL PLANI EKRANI
+- Toplu Güncelleme ile aynı vardiya birden çok kişiye ve güne tek seferde yazılır.
+  İzin ve onaylı talep gibi kesin kayıtlar korunur.
+- Taslağı Sıfırla; dil taslağını, elle düzeltmeleri ve ana plana aktarılan
+  kapasiteyi siler. Girilen dil ihtiyacı ve yayınlanmış planlar kalır.
+
+3) ELLE VARDİYA
+- Bitiş saati, kural setindeki en uzun vardiyaya göre otomatik dolar ve
+  değiştirilebilir. Seçilen gruplar için izin verilen saat aralığı gösterilir.
+
+4) KONTROL VE ÖZET
+- Eksik için önerilen personelde kurala uygun olanlar yeşil, olmayanlar kırmızı
+  etiketle, simge ve yazıyla birlikte gösterilir.
+- Plan özetine "Vardiya sayısına dahil" ve "Vardiya sayısına dahil değil"
+  kartları eklendi. Dahil olmayanların nedeni listelenir.
+
+5) DERS PROGRAMI VE ULAŞIM
+- Ders programına sınırsız satır eklenebilir. Hatalı saat girişi açıklanır.
+- Ofis → okul süresi eklendi. Ders veya sınavdan önceki vardiya bu süre kadar
+  erken biter. Süre girilmemiş eski kayıtlarda dönüş süresi kullanılır.
+
+6) DÜZELTMELER
+- "En geç 18.00'de çıkış" gibi saat koşullarında gece yarısı ve sonrası biten
+  vardiyalar artık erken çıkış sayılmaz.
+- Dış kaynak yöneticisinin kodda yazılı adı örnek bir adla değiştirildi.
+
+NOT
+- Demo veritabanları bu sürüme dahil değildir.

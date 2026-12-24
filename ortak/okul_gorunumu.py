@@ -2,7 +2,7 @@
 import pandas as pd
 import streamlit as st
 from ortak.personel import get_people,visible_people
-from ortak.vardiya_kosullari import school_travel_minutes
+from ortak.vardiya_kosullari import school_travel_minutes,to_school_minutes
 
 
 def transport_rows(state,profile):
@@ -14,6 +14,7 @@ def transport_rows(state,profile):
         rows.append({'Personel':p['full_name'],'Sicil no':p.get('sicil_no') or str(p['employee_id']),
                      'Kullanıcı adı':user,'Takım lideri':p.get('team_lead'),
                      'Okul → ofis':f'{school_travel_minutes(cfg)} dk' if cfg else 'Kayıt yok',
+                     'Ofis → okul':f'{to_school_minutes(cfg)} dk' if cfg else 'Kayıt yok',
                      'Ofis → yurt':f"{round(float(cfg.get('dorm_hours') or 0)*60)} dk" if cfg.get('dorm') else '—',
                      'En geç yurt girişi':(cfg.get('dorm_curfew') or 'Belirtilmedi') if cfg.get('dorm') else '—'})
     return rows

@@ -17,6 +17,7 @@ from ortak.calisma_alani_deposu import connect, loads
 class IndependentRosters(Base):
     def test_three_tickets_survive_other_publications_and_fresh_approver_session(self):
         s = self.s
+        s['shift_rules']['foreign_language']={'min_active':0}  # yalnız girilen ihtiyacı sına
         with sqlite3.connect(s['auth_db_path']) as db:
             db.execute("UPDATE employees SET language='en' WHERE employee_id=2")
             db.execute("UPDATE employees SET language='ar' WHERE employee_id=3")
@@ -100,6 +101,7 @@ class IndependentRosters(Base):
         need=demand(count=2)
         need.loc[need.Slot==25,'Planlanan Agent']=0
         s['shift_rules']['capacity']={'max_overstaff':9}
+        s['shift_rules']['foreign_language']={'min_active':0}  # yalnız girilen ihtiyacı sına
         for allowed in (0,1,2):
             s['shift_rules']['capacity']['foreign_max_overstaff']=allowed
             result=_build(s,'en',need)

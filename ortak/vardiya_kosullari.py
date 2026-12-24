@@ -14,6 +14,13 @@ def school_travel_minutes(cfg, kind='class'):
     return max(30,int(legacy.get('minutes') or 30)) if legacy.get('enabled') else 30
 
 
+def to_school_minutes(cfg, kind='class'):
+    """Ders/sınav öncesinde ofisten okula yol. Eski kayıtlarda alan yoksa dönüş süresi kadardır."""
+    if cfg.get('travel') and cfg.get('to_school_hours') is not None:
+        return max(30,round(float(cfg['to_school_hours'])*60))
+    return school_travel_minutes(cfg,kind)
+
+
 def legacy_morning(req):
     """Eski tercihlerde sabah bazen yalnızca bir üst saat sınırıyla kayıtlı."""
     cond = req.get('time_condition') or {}
@@ -121,7 +128,13 @@ def respects(req, row, span):
     for field, moment in zip(('start','end'), span):
         if field in cond:
             op,value = cond[field]
-            if not OPS[op](moment.time(),time.fromisoformat(value)):
+            limit = time.fromisoformat(value)
+            actual,wanted = moment.hour*60+moment.minute,limit.hour*60+limit.minute
+            if field == 'end':
+                # Gece yarısı ve sonrası biten vardiya 18:00'den erken sayılmasın.
+                actual += 1440*(moment.date()-span[0].date()).days
+                wanted += 1440*(limit < time(6))
+            if not OPS[op](actual,wanted):
                 return False
     return True
 

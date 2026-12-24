@@ -6,6 +6,20 @@ from modules.vardiya_plani.planlama_verileri import collect_inputs
 from modules.vardiya_plani.vardiya_motoru import generate_plan
 
 
+def max_shift_hours(rules,group,kind='WORK'):
+    """Kural setinde bu grup için izin verilen en uzun vardiya (saat)."""
+    rule=rules['work_type'][group]
+    hours=float(rule.get('shift_total_hours_max',rule.get('shift_total_hours',7)))
+    if kind=='MESAI' and group=='fulltime' and rules.get('capacity'):
+        hours=max(hours,float(rule.get('shift_total_hours',9))+float(rules['capacity'].get('max_extension_hours',3)))
+    return hours
+
+
+def add_hours(clock,hours):
+    minute=clock.hour*60+clock.minute+round(hours*60)
+    return type(clock)(minute//60%24,minute%60)
+
+
 def prepare_manual(state,employee_ids,start,end,kind,begin=None,finish=None,note=''):
     from ortak.donem_kilitleri import assert_can_plan
     employee_ids = list(map(str,employee_ids))

@@ -181,11 +181,74 @@ def _create_exam_requests(year_key, edited):
     return success and bool(rows)
 
 
+def clean_schedule(edited):
+    """Boş satırları at, saatleri 08:00-10:00 biçimine getir; hatalı satırı söyle."""
+    from modules.vardiya_plani.vardiya_motoru import minutes
+    frame=edited.fillna("").astype(str).apply(lambda c:c.str.strip()).reset_index(drop=True)
+    frame=frame.replace({"None":"","nan":""})
+    lessons=[c for c in frame if c!="Saat"]
+    keep=[]
+    for index,row in frame.iterrows():
+        filled=any(row[c] for c in lessons)
+        if not filled and not row["Saat"]:continue
+        try:
+            begin,end=(minutes(part) for part in row["Saat"].replace("–","-").replace("—","-").split("-"))
+            if end<=begin:raise ValueError
+        except ValueError:
+            raise ValueError(f"{index+1}. satırda saat aralığını 08:00-10:00 biçiminde gir (bitiş başlangıçtan sonra olmalı).") from None
+        frame.at[index,"Saat"]=f"{begin//60:02d}:{begin%60:02d}-{end//60:02d}:{end%60:02d}"
+        keep.append(index)
+    return frame.loc[keep].sort_values("Saat",kind="stable").reset_index(drop=True)
+
+
+def _schedule_tab(user,term_key,name,icon,slug):
+    st.markdown(f"#### {icon} {name} Dönemi Ders Programı")
+    saved=st.session_state["acad_schedules"].get(user,{}).get(term_key)
+    df=pd.DataFrame(saved).fillna("").astype(str) if saved else _blank_schedule_df()
+    if df.empty:df=_blank_schedule_df()
+
+    from ortak.okul_shiftleri import render_course_grid
+    render_course_grid(df,user+'_'+term_key)
+    st.caption('Dersleri güncellemek için aşağıdaki giriş alanını kullanabilirsin.')
+    revision=f"acad_editor_{slug}_{term_key}_revision"
+    with st.expander("Programı Düzenle",expanded=False):
+        st.caption('Tablonun son satırına yazarak istediğin kadar ders saati ekleyebilirsin. Satır silmek için solundan seçip çöp kutusuna bas. Saat biçimi: 08:00-10:00')
+        edited=st.data_editor(df,use_container_width=True,hide_index=True,num_rows="dynamic",
+                              key=f"acad_editor_{slug}_{term_key}_{st.session_state.get(revision,0)}")
+    notice=st.session_state.pop(f"acad_notice_{term_key}",None)
+    if notice:st.success(notice)
+
+    c1,c2,c3=st.columns(3)
+    with c1:
+        if st.button(f"💾 {name} Kaydet",use_container_width=True,key=f"save_{slug}_{term_key}"):
+            try:cleaned=clean_schedule(edited)
+            except ValueError as exc:st.error(str(exc))
+            else:
+                st.session_state["acad_schedules"].setdefault(user,{})[term_key]=cleaned.to_dict(orient="list")
+                if _create_schedule_request(term_key,cleaned):
+                    st.session_state[f"acad_notice_{term_key}"]=f"{name} dönemi kaydedildi ve TL onay kuyruğuna gönderildi."
+                    st.session_state[revision]=st.session_state.get(revision,0)+1
+                    st.rerun()
+    with c2:
+        if st.button(f"🧹 {name} Temizle",use_container_width=True,key=f"clear_{slug}_{term_key}"):
+            st.session_state["acad_schedules"].setdefault(user,{})[term_key]=_blank_schedule_df().to_dict(orient="list")
+            _cleanup_generated_requests("class_schedule",f"{_username()}::{term_key}")
+            st.session_state[f"acad_notice_{term_key}"]=f"{name} dönemi temizlendi."
+            st.session_state[revision]=st.session_state.get(revision,0)+1
+            st.rerun()
+    with c3:
+        st.download_button("⬇️ CSV indir",data=edited.to_csv(index=False).encode("utf-8"),
+                           file_name=f"ders_programi_{user}_{term_key}.csv",mime="text/csv",
+                           use_container_width=True,key=f"dl_{slug}_{term_key}")
+
+
 def _transport_form(user):
     transport=st.session_state.setdefault('academic_transport',{}).setdefault(user,{})
     with st.container(border=True):
         a,b=st.columns(2);travel=a.toggle('Ulaşım sorunum var',value=transport.get('travel',False),key='travel_flag');dorm=b.toggle('Yurt sorunum var',value=transport.get('dorm',False),key='travel_dorm_flag')
         travel_hours=a.number_input('Okul → ofis (saat)',.5,6.,max(.5,float(transport.get('travel_hours') or .5)),.5,key='travel_hours') if travel else 0
+        to_school_hours=a.number_input('Ofis → okul (saat)',.5,6.,max(.5,float(transport.get('to_school_hours') or transport.get('travel_hours') or .5)),.5,key='travel_to_school_hours',
+                                       help='Dersten önce vardiyan varsa, vardiya ders başlangıcından bu süre kadar önce biter.') if travel else 0
         dorm_hours=b.number_input('Ofis → yurt (saat)',0.,6.,float(transport.get('dorm_hours') or 0),.5,key='travel_dorm_hours') if dorm else 0
         dorm_curfew=None
         if dorm:
@@ -193,18 +256,18 @@ def _transport_form(user):
             dorm_curfew=b.selectbox('En geç yurt giriş saati',DORM_CURFEW_OPTIONS,index=DORM_CURFEW_OPTIONS.index(saved_curfew) if saved_curfew in DORM_CURFEW_OPTIONS else None,placeholder='Saat seçin',key='travel_dorm_curfew',
                                     help='Vardiyanız, bu saatten ofis–yurt yol süresi kadar önce bitecek şekilde planlanır. 00:00 ve sonrası ertesi güne sayılır.')
         if st.button('Uygunluk Bilgisini Kaydet',key='travel_save'):
-            if travel_hours is None or dorm_hours is None:st.warning('Gecikme sürelerini doldurun.');st.stop()
+            if travel_hours is None or to_school_hours is None or dorm_hours is None:st.warning('Gecikme sürelerini doldurun.');st.stop()
             if dorm and not dorm_curfew:
                 st.warning('En geç yurt giriş saatini seçin.')
                 return
             delay=max(30,round(travel_hours*60))
-            transport.update(travel=travel,dorm=dorm,travel_hours=travel_hours,dorm_hours=dorm_hours,dorm_curfew=dorm_curfew)
+            transport.update(travel=travel,dorm=dorm,travel_hours=travel_hours,to_school_hours=to_school_hours,dorm_hours=dorm_hours,dorm_curfew=dorm_curfew)
             for kind in ['class','exam']:transport[kind]={'enabled':travel,'minutes':delay,'available_after':None}
             from ortak.calisma_alani_deposu import save_keys
             save_keys(st.session_state)
             sent=_sync_dorm_request(dorm,dorm_curfew,dorm_hours)  # Hata olursa mesajı kendisi gösterir.
             if sent:st.success(f'Uygunluk bilgisi kaydedildi. En geç yurt giriş saati ({dorm_curfew}) TL onay kuyruğuna gönderildi.')
-            elif not dorm:st.success('Son ders/sınav sonrasındaki ulaşım payı kaydedildi.')
+            elif not dorm:st.success('Ders/sınav öncesi ve sonrası ulaşım payı kaydedildi.')
 
 
 def render():
@@ -236,107 +299,10 @@ def render():
     with transport_tab:
         _transport_form(user)
 
-    # -------------------------
-    # BAHAR
-    # -------------------------
     with tab1:
-        st.markdown("#### 🌱 Bahar Dönemi Ders Programı")
-        term_key = f"{year}-Bahar"
-
-        saved = st.session_state["acad_schedules"].get(user, {}).get(term_key)
-        if saved:
-            df = pd.DataFrame(saved)
-        else:
-            df = _blank_schedule_df()
-
-        from ortak.okul_shiftleri import render_course_grid
-        render_course_grid(df,user+'_'+term_key)
-        st.caption('Dersleri güncellemek için aşağıdaki giriş alanını kullanabilirsin.')
-        with st.expander("Programı Düzenle",expanded=False):edited = st.data_editor(
-            df,
-            use_container_width=True,
-            hide_index=True,
-            num_rows="fixed",
-            key=f"acad_editor_bahar_{term_key}",
-        )
-
-        c1, c2, c3 = st.columns(3)
-        with c1:
-            if st.button("💾 Bahar Kaydet", use_container_width=True, key=f"save_bahar_{term_key}"):
-                st.session_state["acad_schedules"].setdefault(user, {})
-                st.session_state["acad_schedules"][user][term_key] = edited.to_dict(orient="list")
-
-                if _create_schedule_request(term_key, edited):
-                    st.success("Bahar dönemi kaydedildi ve TL onay kuyruğuna gönderildi.")
-        with c2:
-            if st.button("🧹 Bahar Temizle", use_container_width=True, key=f"clear_bahar_{term_key}"):
-                st.session_state["acad_schedules"].setdefault(user, {})
-                st.session_state["acad_schedules"][user][term_key] = _blank_schedule_df().to_dict(orient="list")
-
-                _cleanup_generated_requests("class_schedule", f"{_username()}::{term_key}")
-
-                st.success("Bahar dönemi temizlendi.")
-                st.rerun()
-        with c3:
-            st.download_button(
-                "⬇️ CSV indir",
-                data=edited.to_csv(index=False).encode("utf-8"),
-                file_name=f"ders_programi_{user}_{term_key}.csv",
-                mime="text/csv",
-                use_container_width=True,
-                key=f"dl_bahar_{term_key}",
-            )
-
-    # -------------------------
-    # GÜZ
-    # -------------------------
+        _schedule_tab(user,f"{year}-Bahar","Bahar","🌱","bahar")
     with tab2:
-        st.markdown("#### 🍂 Güz Dönemi Ders Programı")
-        term_key = f"{year}-Güz"
-
-        saved = st.session_state["acad_schedules"].get(user, {}).get(term_key)
-        if saved:
-            df = pd.DataFrame(saved)
-        else:
-            df = _blank_schedule_df()
-
-        from ortak.okul_shiftleri import render_course_grid
-        render_course_grid(df,user+'_'+term_key)
-        st.caption('Dersleri güncellemek için aşağıdaki giriş alanını kullanabilirsin.')
-        with st.expander("Programı Düzenle",expanded=False):edited = st.data_editor(
-            df,
-            use_container_width=True,
-            hide_index=True,
-            num_rows="fixed",
-            key=f"acad_editor_guz_{term_key}",
-        )
-
-        c1, c2, c3 = st.columns(3)
-        with c1:
-            if st.button("💾 Güz Kaydet", use_container_width=True, key=f"save_guz_{term_key}"):
-                st.session_state["acad_schedules"].setdefault(user, {})
-                st.session_state["acad_schedules"][user][term_key] = edited.to_dict(orient="list")
-
-                if _create_schedule_request(term_key, edited):
-                    st.success("Güz dönemi kaydedildi ve TL onay kuyruğuna gönderildi.")
-        with c2:
-            if st.button("🧹 Güz Temizle", use_container_width=True, key=f"clear_guz_{term_key}"):
-                st.session_state["acad_schedules"].setdefault(user, {})
-                st.session_state["acad_schedules"][user][term_key] = _blank_schedule_df().to_dict(orient="list")
-
-                _cleanup_generated_requests("class_schedule", f"{_username()}::{term_key}")
-
-                st.success("Güz dönemi temizlendi.")
-                st.rerun()
-        with c3:
-            st.download_button(
-                "⬇️ CSV indir",
-                data=edited.to_csv(index=False).encode("utf-8"),
-                file_name=f"ders_programi_{user}_{term_key}.csv",
-                mime="text/csv",
-                use_container_width=True,
-                key=f"dl_guz_{term_key}",
-            )
+        _schedule_tab(user,f"{year}-Güz","Güz","🍂","guz")
 
     # -------------------------
     # BAYRAM TALEBİ
@@ -352,7 +318,7 @@ def render():
             df = _blank_bayram_df()
 
         from ortak.okul_shiftleri import render_course_grid
-        render_course_grid(df,user+'_'+term_key)
+        render_course_grid(df,user+'_'+bayram_key)
         st.caption('Dersleri güncellemek için aşağıdaki giriş alanını kullanabilirsin.')
         with st.expander("Programı Düzenle",expanded=False):edited = st.data_editor(
             df,
@@ -404,7 +370,7 @@ def render():
 
         if "Bitiş" not in df:df["Bitiş"]=""
         from ortak.okul_shiftleri import render_course_grid
-        render_course_grid(df,user+'_'+term_key)
+        render_course_grid(df,user+'_'+exam_key)
         st.caption('Dersleri güncellemek için aşağıdaki giriş alanını kullanabilirsin.')
         with st.expander("Programı Düzenle",expanded=False):edited = st.data_editor(
             df,

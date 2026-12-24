@@ -34,6 +34,26 @@ def capacity_controls(state, rules):
     return True
 
 
+def foreign_controls(rules):
+    """İngilizce ve Arapça planlarının ana plandan bağımsız kuralları."""
+    from ortak.yabanci_dil_kurallari import foreign_rules
+    saved = foreign_rules(rules)
+    with st.container(border=True):
+        st.markdown('#### Yabancı dil kuralları')
+        st.caption('Yalnızca İngilizce ve Arapça planlarında geçerlidir. Bu saatlerde her yarım saate en az bu kadar personel yazılır; dil ihtiyacı daha düşük girilmiş olsa da uygulanır.')
+        a,b,c = st.columns(3)
+        with a:
+            minimum = number('En az aktif personel',0,20,int(saved['min_active']),key='foreign_min_active',help='0 seçilirse kural uygulanmaz.')
+        with b:
+            begin = clock('Kural başlangıcı',value=time.fromisoformat(saved['min_start']),key='foreign_min_start').strftime('%H:%M')
+        with c:
+            end = clock('Kural bitişi',value=time.fromisoformat(saved['min_end']),key='foreign_min_end').strftime('%H:%M')
+        groups = st.multiselect('Haftalık OFF sayısı tam uygulanacak gruplar',list(WORK_LABELS),default=[g for g in saved['exact_off_groups'] if g in WORK_LABELS],
+                                format_func=WORK_LABELS.get,key='foreign_exact_off',
+                                help='Seçili gruplarda dil ihtiyacı dolsa bile kalan iş günlerine vardiya yazılır; kişi kuraldaki OFF sayısından fazla OFF yapmaz. Bu vardiyalar fazla personel sınırını aşabilir.')
+        rules['foreign_language'] = {'min_active':int(minimum),'min_start':begin,'min_end':end,'exact_off_groups':groups}
+
+
 def render():
     s=st.session_state;r=deepcopy(s['shift_rules']);st.subheader('Mesai Kuralları');a,b=st.columns(2)
     with a.container(border=True,height=550):
@@ -85,6 +105,7 @@ def render():
         school=r.setdefault('school',{});x,y=st.columns(2,vertical_alignment='bottom')
         school['summer_months']=x.multiselect('Ders uygulanmayan yaz ayları',list(range(1,13)),default=school.get('summer_months',[6,7,8]))
         school['holiday_priority']=y.checkbox('Bayram önceliği',school.get('holiday_priority',True))
+    foreign_controls(r)
     valid_capacity = capacity_controls(s,r)
     sync=st.checkbox('Seçili dönemin kesin gece kayıtlarını yeni saatlere uyarla',True,key='rules_sync_nights')
     if st.button('Kaydet ve Uygula',key='rules_apply',type='primary',disabled=not valid_capacity):

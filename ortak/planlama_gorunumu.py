@@ -165,6 +165,24 @@ def workload_efficiency_summary(result,title='Planlanan Süre, Çağrı Kapasite
     st.caption(f'Koçluk için ayrılabilecek süre {duration(open_coaching)} (sa : dk : sn). Kapasite kullanımı, çağrıya ayrılabilir sürenin net ihtiyacı karşılamak için kullanılan payını gösterir.')
 
 
+def headcount(result):
+    """Personeli, ihtiyaca sayılan en az bir vardiyası olup olmadığına göre ayır.
+
+    Döner: (dahil kimlikleri, {dahil olmayan kimlik: neden}); ikisinin toplamı plandaki personeldir.
+    """
+    from modules.vardiya_plani.vardiya_motoru import bounds
+    included,working,outside={},set(),set()
+    ids=[str(p['employee_id']) for p in result.get('staff',[])]
+    for row in result.get('plan',[]):
+        eid=str(row['employee_id'])
+        if row.get('manual_required') or row.get('call_capacity') is False:outside.add(eid)
+        if not bounds(row):continue
+        working.add(eid)
+        if not row.get('support') and row.get('call_capacity',True):included[eid]=True
+    excluded={eid:'Çağrı kapasitesine sayılmıyor' if eid in working|outside else 'Vardiya yazılmadı' for eid in ids if eid not in included}
+    return [eid for eid in ids if eid in included],excluded
+
+
 def roster_summary(result,title='Grup Bazlı Plan Özeti'):
     """Taslak ve onay ekranlarında aynı sayım tanımını kullan."""
     from ortak.personel import WORK_LABELS
@@ -182,7 +200,15 @@ def roster_summary(result,title='Grup Bazlı Plan Özeti'):
         subset=frame if label=='Toplam personel' else frame[frame['Statü']==label]
         def count(part):return part.Personel.nunique() if label=='Toplam personel' else len(part)
         cards.append((label,count(subset),[(name,count(subset[subset.Grup==group])) for group,name in WORK_LABELS.items()]))
+    included,excluded=headcount(result)
+    for label,ids in [('Vardiya sayısına dahil',included),('Vardiya sayısına dahil değil',excluded)]:
+        cards.append((label,len(ids),[(name,sum(people[i].get('work_type')==group for i in ids)) for group,name in WORK_LABELS.items()]))
     breakdown_cards(cards)
+    if excluded:
+        off=sum(1 for i in excluded.values() if i=='Vardiya yazılmadı')
+        st.caption(f'Dahil olmayan {len(excluded)} personelin {len(excluded)-off} kişisi çağrı kapasitesine sayılmıyor (hariç tutulan veya destek), {off} kişisine bu dönemde çalışma vardiyası yazılmadı.')
+        with st.expander('Vardiya sayısına dahil olmayan personel'):
+            st.dataframe(pd.DataFrame([{'Personel':people[i].get('full_name',i),'Sicil no':people[i].get('sicil_no') or i,'Grup':WORK_LABELS.get(people[i].get('work_type'),people[i].get('work_type')),'Neden':why} for i,why in excluded.items()]),hide_index=True,use_container_width=True)
     st.caption('Toplam personel benzersiz kişileri, statüler kişi-günleri gösterir. Ücretli izin; evlilik, doğum, taşınma, mazeret ve bayram izinlerini kapsar. Yıllık izin ayrı gösterilir.')
     matrix=pd.crosstab(frame['Statü'],frame.Tarih).reindex(statuses,fill_value=0)
     matrix.columns=[pd.Timestamp(d).strftime('%d.%m.%Y')+' '+DAY_NAMES[pd.Timestamp(d).weekday()] for d in matrix.columns]

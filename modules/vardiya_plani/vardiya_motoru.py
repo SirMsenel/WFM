@@ -4,7 +4,7 @@
 Greedy coverage maximisation, not a proof of a globally optimal roster.
 All timestamps are local, naive datetimes, as in the source application.
 """
-from collections import defaultdict
+from collections import Counter, defaultdict
 from datetime import date, datetime, time, timedelta
 import math
 
@@ -61,7 +61,7 @@ def _limit(value):
 
 
 def generate_plan(employees, demand, rules, group_order, start, end, fixed=(),
-                  history=(), unavailable=None, auto_fill=True, strict_capacity=True, hour_targets=(), languages=None, exclude_early_hours=False, reject_invalid_sources=(), auto_night=False,auto_excluded_ids=(),gap_overstaff_limit=None,prioritize_first_seat=False):
+                  history=(), unavailable=None, auto_fill=True, strict_capacity=True, hour_targets=(), languages=None, exclude_early_hours=False, reject_invalid_sources=(), auto_night=False,auto_excluded_ids=(),gap_overstaff_limit=None,prioritize_first_seat=False,exact_off_groups=()):
     """Return plan/coverage/issues. Never mutates caller-owned rows or tables.
 
     Fixed rows are ordered by source precedence. Conflicting rows are reported
@@ -108,6 +108,8 @@ def generate_plan(employees, demand, rules, group_order, start, end, fixed=(),
         raise ValueError("Slot 1–48 arası tamsayı, ihtiyaç sonlu ve negatif olmayan sayı olmalı.")
     required = np.ceil(required).astype(int)
     ceiling=df["Kapasite tavanı"].to_numpy(float) if "Kapasite tavanı" in df else None
+    # "Taban": fazla personel sınırından bağımsız, her dilimde bulunması gereken en az kişi.
+    floor=df["Taban"].to_numpy(float) if "Taban" in df else None
     df["Slot"] = slots.astype(int)
     slot_starts = [datetime.combine(d, time()) + timedelta(minutes=(int(s)-1)*30)
                    for d, s in zip(df["Tarih"], slots)]
@@ -457,6 +459,153 @@ def generate_plan(employees, demand, rules, group_order, start, end, fixed=(),
                 if any(not p.startswith('Soft kural:') for p in early_problems):continue
                 plan.append(row);occupied.add((eid,day));by_employee[eid].append(row);covered[ix]+=1;used+=1
                 for problem in early_problems:issue(row,problem)
+    def shift_options(group, day, durations):
+        """Grubun o gün başlayabileceği, kesin saat sınırları içindeki vardiyalar."""
+        rule = groups[group]
+        latest = _limit(general.get('global_latest_end','03:00'))
+        if rule.get('max_end_time') and rule.get('max_end_is_hard',True):
+            latest = min(latest,_limit(rule['max_end_time']))
+        if not rule.get('night_allowed',False):
+            night = minutes(general.get('night_window_start','00:00'))
+            latest = min(latest,night if night>=12*60 else night+1440)
+        first = minutes(general.get('weekend_general_start' if day.weekday()>=5 else 'weekday_general_start','08:00'))
+        for begin in range(math.ceil(first/30)*30,1440,30):
+            for length in durations:
+                finish = begin+length
+                if finish <= latest:
+                    row = dict(date=day.isoformat(),group=group,shift_code='WORK',source='auto',
+                               start=f'{begin//60:02d}:{begin%60:02d}',end=f'{finish//60%24:02d}:{finish%60:02d}')
+                    yield begin, length, row, indices(bounds(row))
+
+    def crowding(length, ix):
+        """İhtiyaç üstü yığılma; tek saatte toplanmasın diye karesiyle ölçülür."""
+        excess = np.maximum(0,covered[ix]+1-required[ix])
+        return int((excess**2).sum())+(length//30-len(ix))
+
+    def complete_floor(group_durations):
+        """Taban altındaki dilimleri, fazla personel sınırına bakmadan tamamla.
+
+        Tercih edilen OFF günleri ve bütün kesin kişisel kurallar korunur.
+        """
+        for day in days:
+            tried = set()
+            while True:
+                same_day = (df['Tarih']==day).to_numpy()
+                low = same_day&effective&(covered<floor)
+                if not low.any():
+                    break
+                options = []
+                for group, durations in group_durations.items():
+                    if day.weekday() in groups[group].get('preferred_off_days',[]):
+                        continue
+                    for begin, length, row, ix in shift_options(group,day,durations):
+                        gain = int(low[ix].sum())
+                        if gain and (group,begin,length) not in tried:
+                            options.append(((-gain,crowding(length,ix),length,begin),group,begin,length,row,ix))
+                placed = False
+                for _, group, begin, length, template, ix in sorted(options,key=lambda item:item[0]):
+                    free = [eid for eid,e in staff.items() if e['work_type']==group and eid not in auto_excluded_ids
+                            and (eid,day) not in occupied and on_line(eid,day)]
+                    # Ayrılmış OFF günü olmayan ve haftada en az çalışan önce denenir.
+                    for eid in sorted(free,key=lambda e:((e,day) in reserved_off.get(group,()),sum(bool(bounds(r)) for r in by_employee[e]),e)):
+                        row = dict(template,employee_id=eid,note='En az aktif personel kuralı')
+                        found = violations(row,by_employee[eid])
+                        if any(not x.startswith('Soft kural:') for x in found):
+                            continue
+                        plan.append(row)
+                        by_employee[eid].append(row)
+                        occupied.add((eid,day))
+                        covered[ix] += 1
+                        for problem in found:issue(row,problem)
+                        placed = True
+                        break
+                    if placed:
+                        break
+                    tried.add((group,begin,length))
+                if not placed and not retime_for_floor(day,same_day,group_durations):
+                    break
+
+    def retime_for_floor(day, same_day, group_durations):
+        """Boşta uygun kişi yoksa o günün otomatik bir vardiyasını kaydır.
+
+        Yalnızca taban açığı azalıyor ve toplam eksik artmıyorsa değiştirilir.
+        """
+        def gaps():
+            active = same_day&effective
+            return (float(np.maximum(0,floor-covered)[active].sum()),float(np.maximum(0,required-covered)[effective].sum()))
+        before = gaps()
+        moves = []
+        for old in plan:
+            if old['date']!=str(day) or old.get('source')!='auto' or old.get('shift_code')!='WORK' or not on_line(old['employee_id'],day):
+                continue
+            eid = old['employee_id']
+            old_ix = indices(bounds(old))
+            others = [r for r in by_employee[eid] if r is not old]
+            covered[old_ix] -= 1
+            for begin, length, row, ix in shift_options(old['group'],day,group_durations.get(old['group'],())):
+                covered[ix] += 1
+                after = gaps()
+                covered[ix] -= 1
+                if after[0]<before[0] and after[1]<=before[1]:
+                    moves.append(((after,crowding(length,ix),eid,begin,length),old,dict(row,employee_id=eid,note='En az aktif personel kuralı'),others,old_ix,ix))
+            covered[old_ix] += 1
+        for _, old, row, others, old_ix, ix in sorted(moves,key=lambda item:item[0]):
+            if violations(row,others):
+                continue
+            covered[old_ix] -= 1
+            covered[ix] += 1
+            old.update(row)  # plan ve by_employee aynı kaydı paylaşır
+            return True
+        return False
+
+    group_durations = {}
+
+    def complete_weeks(group, members, off_days, durations):
+        """İhtiyaç dolduğu için boş kalan günlere de vardiya yaz.
+
+        Aksi hâlde kişinin ayrılmış OFF günlerine, ihtiyaç kalmadığı için yazılamayan
+        günler de OFF olarak eklenir ve haftalık OFF sayısı kuralın üzerine çıkar.
+        Vardiya, açığı en çok kapatan ve fazlayı en az yığan saate yerleştirilir.
+        """
+        rule = groups[group]
+        weeks = defaultdict(list)
+        for day in days:
+            weeks[day.isocalendar()[:2]].append(day)
+        for week in (w for w in weeks.values() if len(w)==7):
+            target = 7-int(rule.get('min_off_days',max(1,7-int(rule.get('max_days_per_week',rule.get('max_days_per_week_default',6))))))
+            for eid in members:
+                def free_days():
+                    return [d for d in week if (eid,d) not in occupied and (eid,d) not in off_days and on_line(eid,d)]
+                working = sum(bool(bounds(r)) for r in by_employee[eid] if date.fromisoformat(str(r['date'])[:10]) in week)
+                while working < target:
+                    options = []
+                    blocked = Counter()
+                    for day in free_days():
+                        preferred = day.weekday() in rule.get('preferred_off_days',[])
+                        for begin, length, row, ix in shift_options(group,day,durations):
+                            active = ix[effective[ix]]
+                            gain = int(np.count_nonzero(covered[active]<required[active]))
+                            row.update(employee_id=eid,note='Haftalık çalışma günü tamamlandı')
+                            options.append(((preferred,-gain,crowding(length,ix),day,begin,-length),row,ix))
+                    for _, row, ix in sorted(options,key=lambda item:item[0]):
+                        found = violations(row,by_employee[eid])
+                        if any(not x.startswith('Soft kural:') for x in found):
+                            blocked.update(x.split(':')[0] for x in found if not x.startswith('Soft kural:'))
+                            continue
+                        plan.append(row)
+                        by_employee[eid].append(row)
+                        occupied.add((eid,date.fromisoformat(row['date'])))
+                        covered[ix] += 1
+                        for problem in found:issue(row,problem)
+                        break
+                    else:
+                        # İzinli/dolu günler değil, kuralların engellediği günler bildirilir.
+                        if blocked:
+                            issues.append({'employee_id':eid,'date':str(week[0]),'severity':'warning','override_required':False,
+                                           'Sorun':f"Haftalık OFF sayısı {7-target} gün hedefinin üzerinde; {target-working} güne vardiya yazılamadı: "+blocked.most_common(1)[0][0]})
+                        break
+                    working += 1
+
     passes = [(group, False) for group in group_order] if auto_fill else []
     reserved_off = {}
     if auto_fill and gap_overstaff_limit is not None:
@@ -598,6 +747,12 @@ def generate_plan(employees, demand, rules, group_order, start, end, fixed=(),
                     if gap_overstaff_limit is not None:prefer_late=not prefer_late
                     for problem in problems:issue(row,problem)
                     break
+
+        group_durations[group] = durations
+        if not recover and group in exact_off_groups:
+            complete_weeks(group, members, off_days, durations)
+    if auto_fill and floor is not None:
+        complete_floor(group_durations)
 
     for eid in staff:
         for day in days:

@@ -36,23 +36,105 @@ def _calendar(state, result, lang, demand):
             if not changes:
                 st.info('Takvimde değişen hücre yok.')
                 return
-            revised = {(str(row['employee_id']), row['date']):row for row in result['plan']}
-            for change in changes:
-                key = (change['employee_id'], change['date'])
-                if revised[key]['source'] not in {'auto','auto_night','foreign_manual'}:
-                    raise ValueError('Kesin kayıtlar kendi kaynağından düzenlenir.')
-                if change['shift_code']=='MESAI':
-                    change['shift_code']='WORK'
-                if change['shift_code']=='WORK' and not change['start']:
-                    raise ValueError('Çalışma için başlangıç ve bitiş saatini girin.')
-                revised[key] = {**revised[key], **change, 'source':'foreign_manual'}
-            updated = _build(state, lang, demand, list(revised.values()))
-            state['foreign_language_plans'] = {**state['foreign_language_plans'], lang:updated}
-            state[form_key+'_revision'] = state.get(form_key+'_revision', 0)+1
-            save_keys(state)
+            _apply_changes(state, lang, result, demand, changes)
             st.rerun()
         except (ValueError,KeyError,TypeError) as exc:
             st.error(str(exc))
+    _bulk_editor(state, result, lang, demand)
+
+
+EDITABLE = {'auto','auto_night','foreign_manual'}
+
+
+def _apply_changes(state, lang, result, demand, changes):
+    """Hücre değişikliklerini tek seferde uygula ve planı yeniden hesapla."""
+    revised = {(str(row['employee_id']), str(row['date'])):row for row in result['plan']}
+    for change in changes:
+        change = dict(change)
+        key = (str(change['employee_id']), str(change['date']))
+        if revised[key]['source'] not in EDITABLE:
+            raise ValueError('Kesin kayıtlar kendi kaynağından düzenlenir.')
+        if change['shift_code']=='MESAI':
+            change['shift_code']='WORK'
+        if change['shift_code']=='WORK' and not change['start']:
+            raise ValueError('Çalışma için başlangıç ve bitiş saatini girin.')
+        old = {k:v for k,v in revised[key].items() if k not in {'manual_required','night_exit','note'}}
+        revised[key] = {**old, **change, 'source':'foreign_manual', 'note':''}
+        if change['shift_code']=='GECE':
+            revised[key]['night_exit'] = True
+    updated = _build(state, lang, demand, list(revised.values()))
+    state['foreign_language_plans'] = {**state['foreign_language_plans'], lang:updated}
+    revision = 'foreign_shift_'+lang+'_revision'
+    state[revision] = state.get(revision, 0)+1
+    save_keys(state)
+
+
+def bulk_changes(result, ids, days, code, start=None, end=None):
+    """Seçili personel ve günler için değişiklikleri üret; kesin kayıtları atla."""
+    ids, days = set(map(str,ids)), set(map(str,days))
+    chosen = [r for r in result['plan'] if str(r['employee_id']) in ids and str(r['date']) in days]
+    if code=='OFF':start=end=None
+    changes = [{'employee_id':str(r['employee_id']),'date':str(r['date']),'shift_code':code,'start':start,'end':end}
+               for r in chosen if r['source'] in EDITABLE]
+    return changes, len(chosen)-len(changes)
+
+
+def _bulk_editor(state, result, lang, demand):
+    from ortak.personel import WORK_LABELS
+    from ortak.cagri_tahmin_servisi import DAY_NAMES
+    notice = state.pop('foreign_bulk_notice_'+lang, None)
+    if notice:
+        st.success(notice)
+    st.caption('Takvimde birden çok hücreyi değiştirip tek seferde kaydedebilirsin. Aynı vardiyayı çok kişiye veya güne yazmak için toplu güncellemeyi kullan.')
+    people = {str(p['employee_id']):p for p in result['staff']}
+    days = [str(d.date()) for d in pd.date_range(result['period']['start'], result['period']['end'])]
+    key = 'foreign_bulk_'+lang+'_'
+    with st.expander('Toplu Güncelleme'):
+        groups = [g for g in WORK_LABELS if any(p.get('work_type')==g for p in people.values())]
+        a,b = st.columns(2)
+        picked_groups = a.multiselect('Çalışma grubunun tamamı',groups,format_func=WORK_LABELS.get,key=key+'groups',placeholder='Grup seç')
+        picked = b.multiselect('Personel',list(people),format_func=lambda i:people[i].get('full_name',i),key=key+'people',placeholder='Kişi seç')
+        ids = set(picked)|{i for i,p in people.items() if p.get('work_type') in picked_groups}
+        chosen_days = st.multiselect('Günler',days,format_func=lambda d:f"{pd.Timestamp(d):%d.%m} {DAY_NAMES[pd.Timestamp(d).weekday()]}",key=key+'days_'+days[0],placeholder='Gün seç')
+        general = state['shift_rules'].get('general',{})
+        c,d,e = st.columns(3)
+        code = c.selectbox('Yazılacak kayıt',['WORK','OFF','GECE'],format_func={'WORK':'Çalışma','OFF':'OFF','GECE':'Gece'}.get,key=key+'code')
+        times = [f'{m//60:02d}:{m%60:02d}' for m in range(0,1440,30)]
+        start = end = None
+        if code=='WORK':
+            start = d.selectbox('Başlangıç',times,index=times.index('08:00'),key=key+'start')
+            hours = [_max_hours(state,people[i]) for i in ids]
+            minute = (times.index(start)*30+round((min(hours) if hours else 9)*60))%1440
+            end = e.selectbox('Bitiş',times,index=minute//30,key=f'{key}end_{start}_{minute}',help='Seçilen personelin kuraldaki en uzun vardiyasına göre gelir; değiştirebilirsin.')
+        elif code=='GECE':
+            start,end = general.get('night_window_start','00:00'),general.get('night_window_end','08:00')
+            d.caption(f'{start}–{end} · gün, gece çıkış sabahıdır.')
+        changes, locked = bulk_changes(result,ids,chosen_days,code,start,end)
+        if ids and chosen_days:
+            st.caption(f'{len(ids)} personel · {len(changes)} gün güncellenecek'+(f' · {locked} kesin kayıt (izin, onaylı talep vb.) korunacak' if locked else ''))
+        if st.button('Seçilenleri Toplu Güncelle',key=key+'apply',type='primary',disabled=not changes or bool(start) and start==end):
+            try:
+                _apply_changes(state,lang,result,demand,changes)
+                state['foreign_bulk_notice_'+lang]=f'{len(changes)} gün birlikte güncellendi. Kural uyarıları aşağıda yenilendi.'
+                st.rerun()
+            except (ValueError,KeyError,TypeError) as exc:
+                st.error(str(exc))
+
+
+def _max_hours(state, person):
+    from ortak.elle_yerlestirme import max_shift_hours
+    return max_shift_hours(state['shift_rules'],person['work_type'],'WORK')
+
+
+def reset_plan(state, lang):
+    """Dil taslağını ve ana plana aktarılan kapasitesini kaldır; ihtiyaç girişi kalır."""
+    for key in ('foreign_language_plans','foreign_language_transferred_ids','foreign_language_reserved_ids'):
+        state[key] = {k:v for k,v in (state.get(key) or {}).items() if k!=lang}
+    state['draft_shift_plan'] = [r for r in state.get('draft_shift_plan',[])
+                                 if not (r.get('source')=='foreign_language_plan' and r.get('language')==lang)]
+    for key in ('planning_result','planning_result_fingerprint','_status_plan_cache','foreign_transfer_people_'+lang):
+        state.pop(key,None)
+    save_keys(state)
 
 
 def _interval_result(result,lang):
@@ -92,7 +174,9 @@ def _build(state,lang,demand,edited_rows=None):
         ids = {str(p['employee_id']) for p in staff}
         fixed.extend(r for r in prior.get('plan',[]) if r.get('source')=='foreign_manual' and str(r['employee_id']) in ids
                      and (str(r['employee_id']),str(r['date'])) not in locked)
-    demand=_foreign_demand(demand)
+    from ortak.yabanci_dil_kurallari import foreign_rules,min_active_issues,with_min_active
+    demand=with_min_active(_foreign_demand(demand),state['shift_rules'])
+    exact_off=foreign_rules(state['shift_rules'])['exact_off_groups']
     order=[g for g in state.get('plan_group_priority',[]) if g in state['shift_rules']['work_type']]
     if set(order)!=set(state['shift_rules']['work_type']):order=list(state['shift_rules']['work_type'])
     ctx=state['plan_ctx']
@@ -123,7 +207,7 @@ def _build(state,lang,demand,edited_rows=None):
     if edited_rows is None:trials.extend((order,True) for order in orders)
     for candidate_order,prioritize_first in trials:
         if prioritize_first and best_score[0]==0:break
-        candidate=generate_plan(staff,demand,scoped_rules,list(candidate_order),ctx['start'],ctx['end'],fixed=fixed,history=history,unavailable=unavailable,auto_fill=edited_rows is None,strict_capacity=True,hour_targets=state.get('group_hour_targets',[]),languages=check['planning_languages'],exclude_early_hours=options.get('exclude_early',False),auto_night=options.get('auto_night',False),prioritize_first_seat=prioritize_first)
+        candidate=generate_plan(staff,demand,scoped_rules,list(candidate_order),ctx['start'],ctx['end'],fixed=fixed,history=history,unavailable=unavailable,auto_fill=edited_rows is None,strict_capacity=True,hour_targets=state.get('group_hour_targets',[]),languages=check['planning_languages'],exclude_early_hours=options.get('exclude_early',False),auto_night=options.get('auto_night',False),prioritize_first_seat=prioritize_first,exact_off_groups=exact_off)
         counted=candidate['coverage'][candidate['coverage']['Sayaca Dahil']] if 'Sayaca Dahil' in candidate['coverage'] else candidate['coverage']
         hard=sum(row.get('severity')!='warning' for row in candidate.get('issues',[]))
         score=(int(((counted['İhtiyaç']>0)&(counted['Atanan']==0)).sum()),float(counted['Eksik'].sum()),int((counted['Eksik']>0).sum()),hard,float(counted['Fazla'].sum()))
@@ -159,9 +243,9 @@ def _build(state,lang,demand,edited_rows=None):
     coverage['Atanan']=assigned;coverage['Ham Eksik']=(need-assigned).clip(lower=0)
     coverage['Eksik']=coverage['Ham Eksik'];coverage['Fazla']=(assigned-need).clip(lower=0)
     if 'Sayaca Dahil' in coverage:coverage.loc[~coverage['Sayaca Dahil'],['Eksik','Fazla']]=0
-    coverage=coverage.drop(columns=['Mola kaybı','Shrinkage statü bütçesi','Operasyon rezervi'],errors='ignore')
+    coverage=coverage.drop(columns=['Mola kaybı','Shrinkage statü bütçesi','Operasyon rezervi','Taban'],errors='ignore')
     result['foreign_options']=dict(options);result['breaks']=statuses;result['coverage']=coverage
-    result['issues']=issues+result['issues']+status_issues;result['staff']=staff;result['period']={'start':str(ctx['start']),'end':str(ctx['end'])}
+    result['issues']=issues+result['issues']+status_issues+min_active_issues(coverage,state['shift_rules']);result['staff']=staff;result['period']={'start':str(ctx['start']),'end':str(ctx['end'])}
     return result
 
 
@@ -226,7 +310,15 @@ def render():
             plans=dict(s.get('foreign_language_plans') or {});plans[lang]=result;s['foreign_language_plans']=plans;save_keys(s);st.rerun()
         except (ValueError,TypeError,KeyError) as exc:st.error('Dil planı oluşturulamadı: '+str(exc))
     result=(s.get('foreign_language_plans') or {}).get(lang)
+    notice=s.pop('foreign_reset_notice',None)
+    if notice:st.success(notice)
     if not result:return
+    with action.popover('Taslağı Sıfırla',use_container_width=True):
+        st.write(f'{LABELS[lang]} taslağı, içindeki elle düzeltmeler ve ana plana aktarılan kapasite silinir. Girdiğin dil ihtiyacı ve yayınlanmış planlar kalır.')
+        if st.button('Evet, taslağı sıfırla',key='foreign_reset_'+lang,type='primary'):
+            reset_plan(s,lang)
+            s['foreign_reset_notice']=LABELS[lang]+' taslağı sıfırlandı.'
+            st.rerun()
     if any(result.get('foreign_options',{}).get(k,False)!=v for k,v in options.items()):
         st.warning('Bu dilin seçenekleri değişti. Güncel taslak için Otomatik Vardiya Yaz düğmesine basın.');return
     if result.get('period') != {'start':str(ctx['start']),'end':str(ctx['end'])}:

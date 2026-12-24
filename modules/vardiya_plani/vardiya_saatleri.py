@@ -48,8 +48,10 @@ def _manual_form(state,result,context):
         if working and custom:
             a,b=st.columns(2)
             begin=a.time_input('Başlangıç saati',value=time.fromisoformat(state['shift_rules']['general']['night_window_start']) if kind=='GECE' else time(8),key=f'manual_begin_{kind}')
-            if custom:finish=b.time_input('Bitiş saati',value=time(18),key=f'manual_finish_{kind}')
-            else:b.caption('Gece saatleri mesai kurallarından; diğer bitiş saatleri personelin grup süresinden hesaplanır.')
+            groups=list(dict.fromkeys(people[eid]['work_type'] for eid in picked)) if kind!='GECE' else []
+            if begin is not None:_suggest_finish(state,kind,groups,begin)
+            finish=b.time_input('Bitiş saati',key=f'manual_finish_{kind}')
+            if begin is not None and groups:_hour_ranges(state,kind,groups,begin)
         if custom and (begin is None or finish is None):st.warning('Başlangıç ve bitiş saatleri boş kalamaz. Lütfen iki alanı da doldurun.');return
         dates=dates or ()
         note=st.text_input('Not',key='manual_note_v2')
@@ -68,6 +70,30 @@ def _manual_form(state,result,context):
             edit_shifts(state,additions)
             state['shift_notice']=f'{len(additions)} kayıt yerleştirildi. Dolu veya kurala aykırı günler korunarak atlandı.'
             st.rerun()
+
+
+def _suggest_finish(state,kind,groups,begin):
+    """Bitişi kuraldaki en uzun vardiyaya göre doldur; başlangıç veya grup değişince yenile."""
+    from ortak.elle_yerlestirme import add_hours,max_shift_hours
+    general=state['shift_rules']['general'];key=f'manual_finish_{kind}'
+    if kind=='GECE':suggestion=time.fromisoformat(general['night_window_end'])
+    elif groups:suggestion=add_hours(begin,min(max_shift_hours(state['shift_rules'],g,kind) for g in groups))
+    else:suggestion=time(18)
+    basis=(str(begin),tuple(groups),str(suggestion))
+    if state.get(key+'_basis')!=basis or key not in state:
+        state[key]=suggestion;state[key+'_basis']=basis
+
+
+def _hour_ranges(state,kind,groups,begin):
+    """Seçilen gruplar için kural setinden gelen en geniş saat aralığını göster."""
+    from ortak.elle_yerlestirme import add_hours,max_shift_hours
+    parts=[]
+    for group in groups:
+        rule=state['shift_rules']['work_type'][group];hours=max_shift_hours(state['shift_rules'],group,kind)
+        last=rule.get('max_end_time') or state['shift_rules']['general'].get('global_latest_end','03:00')
+        parts.append(f'<b>{WORK_LABELS.get(group,group)}</b> · en fazla {hours:g} saat · {begin:%H:%M}–{add_hours(begin,hours):%H:%M} · en geç çıkış {last}')
+    note='<br>Birden fazla grup seçili; bitiş saati en kısa sınıra göre dolduruldu.' if len(groups)>1 else ''
+    st.markdown('<div class="wfm-note">'+'<br>'.join(parts)+note+'</div>',unsafe_allow_html=True)
 
 
 def _pending_manual(state,result):

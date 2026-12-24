@@ -58,13 +58,23 @@ def suggestions(state,day,start_slot,end_slot,source_mode='Her ikisi',allowed_gr
     return sorted(accepted,key=lambda p:(bool(p['violations']),-p['gain'])),rejected
 
 
+def rule_badge(status):
+    """Uygun öneri yeşil, kural dışı öneri kırmızı; renk tek başına anlam taşımaz, simge ve yazı da vardır."""
+    from html import escape
+    ok=status=='Kurallara uygun'
+    ink,fill,edge,icon=('#17653f','#dff4e7','#8fd0a9','✓') if ok else ('#a32a21','#fde4e1','#eda39b','✕')
+    return (f'<div class="wfm-rule-badge" style="display:flex;align-items:center;gap:8px;padding:7px 11px;border-radius:9px;background:{fill};'
+            f'border:1px solid {edge};color:{ink};font-size:var(--wfm-fs-md);font-weight:700"><span aria-hidden="true">{icon}</span>{escape(str(status))}</div>')
+
+
 def _suggestion_card(column,details):
     from html import escape
     card=column.container(border=True)
     left,right=card.columns([1.5,1],gap='small')
     left.markdown(f'<strong>{escape(str(details["Personel"]))}</strong><div style="font-size:var(--wfm-fs-xl);font-weight:700;color:#276572">{escape(details["Yeni saat"])}</div>',unsafe_allow_html=True)
     right.markdown(f'<div style="width:100%;height:38px;display:grid;place-items:center;background:#e8f2f4;color:#315f68;border-radius:9px;font-size:var(--wfm-fs-md);font-weight:650">{escape(str(details["Grup"]))}</div>',unsafe_allow_html=True)
-    card.caption(' · '.join(str(details[k]) for k in ('Aksiyon','Kural') if details.get(k)))
+    if details.get('Aksiyon'):card.caption(str(details['Aksiyon']))
+    if details.get('Kural'):card.markdown(rule_badge(details['Kural']),unsafe_allow_html=True)
     if 'Kapatılacak personel-saat' in details:card.caption(f"{details['Kapatılacak personel-saat']:.1f} kişi-saat açık")
     return card,right
 

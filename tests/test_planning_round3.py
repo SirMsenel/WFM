@@ -97,6 +97,7 @@ class Round3UITests(unittest.TestCase):
   at.radio(key='manual_pick_mode').set_value('Grup seç').run()
   at.multiselect(key='manual_groups').select('akademi').run()
   at.radio(key='manual_timing').set_value('Başlangıç ve bitişi seç').run()
+  at.time_input(key='manual_finish_WORK').set_value(time(18)).run()
   self.assertTrue(at.button(key='manual_place').disabled)
   at.time_input(key='manual_finish_WORK').set_value(time(15)).run()
   self.assertFalse(at.button(key='manual_place').disabled)

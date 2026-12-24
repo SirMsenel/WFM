@@ -111,7 +111,7 @@ def collect_inputs(state):
     history_start=min([start-timedelta(days=7)]+[pd.Timestamp(t['start']).date() for t in state.get('group_hour_targets',[])])
     history_end=max([end+timedelta(days=7)]+[pd.Timestamp(t['end']).date() for t in state.get('group_hour_targets',[])])
 
-    from ortak.vardiya_kosullari import TIME_REQUEST, annual_off, condition_label, legacy_morning, school_travel_minutes
+    from ortak.vardiya_kosullari import TIME_REQUEST, annual_off, condition_label, legacy_morning, school_travel_minutes, to_school_minutes
     by_id = {str(p['employee_id']):p for p in employees}
 
     def problem(raw, reason):
@@ -238,6 +238,12 @@ def collect_inputs(state):
     calendar=calendar_flags(pd.date_range(start,end+timedelta(days=1)))
     holidays={d.date() for d in calendar.index if calendar.loc[d,'Bayram']==1} if school.get('holiday_priority',True) else set()
     summer=set(school.get('summer_months',[6,7,8]))
+    def before_school(eid,user,kind,begin,finish):
+        # Vardiyadan okula giden personel ders/sınavdan yol süresi kadar önce çıkar.
+        # Saati bilinmeyen sınavda gün zaten tamamen kapalıdır.
+        if finish-begin<timedelta(days=1):
+            travel=to_school_minutes(state.get('academic_transport',{}).get(user,{}),kind)
+            unavailable.setdefault(eid,[]).append((begin-timedelta(minutes=travel),begin))
     for user,terms in (state.get('acad_exam_calendar') or {}).items():
         if user in excluded:continue
         for data in terms.values():
@@ -271,6 +277,7 @@ def collect_inputs(state):
                     except ValueError:
                         problem({'employee':user,'date':str(exam.date())},'Sınav saati okunamadı; gün tamamen kapalı tutuldu')
                 unavailable.setdefault(eid,[]).append((begin,finish))
+                before_school(eid,user,'exam',begin,finish)
                 if finish.date()==exam.date():last_school_end[(eid,exam.date(),"exam",user)]=max(last_school_end.get((eid,exam.date(),"exam",user),finish),finish)
     for user,terms in (state.get('acad_schedules') or {}).items():
         if user in excluded:continue
@@ -294,6 +301,7 @@ def collect_inputs(state):
                         raise ValueError('Ders bitişi başlangıçtan sonra olmalı')
                     base=datetime.combine(day.date(),time())
                     unavailable.setdefault(eid,[]).append((base+timedelta(minutes=begin),base+timedelta(minutes=finish)))
+                    before_school(eid,user,'class',base+timedelta(minutes=begin),base+timedelta(minutes=finish))
                     last_school_end[(eid,day.date(),'class',user)]=max(last_school_end.get((eid,day.date(),'class',user),base),base+timedelta(minutes=finish))
                 except (ValueError,KeyError) as exc:
                     problem({'employee':user},f'Ders saati okunamadı: {exc}')

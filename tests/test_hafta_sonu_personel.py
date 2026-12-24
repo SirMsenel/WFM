@@ -46,7 +46,7 @@ class StaffTests(unittest.TestCase):
                                            calisma_turu=name,manager='Eski Yönetici'))
             self.assertEqual(validate_employees([person])[0]['work_type'],group)
             if group=='dis_kaynak':
-                self.assertEqual(person['manager'],'Halil İbrahim Şahin')
+                self.assertEqual(person['manager'],'Esen Erkmen')
                 self.assertEqual(person['access_manager'],'Eski Yönetici')
         self.assertEqual(staff_record(dict(position='tl',work_type='dis_kaynak',manager='Y'))['manager'],'Y')
 
@@ -88,7 +88,7 @@ class WeekendTests(unittest.TestCase):
 
     def test_directory_manager_does_not_expand_or_shrink_agenda(self):
         agent=next(p for p in list_people(self.state) if p['employee_id']==3)
-        self.assertEqual(agent['manager'],'Halil İbrahim Şahin')
+        self.assertEqual(agent['manager'],'Esen Erkmen')
         self.assertEqual(agent['work_type'],'dis_kaynak')
         self.assertEqual(len(_team(self.state,dict(position='manager',full_name='Manager'))),3)
 

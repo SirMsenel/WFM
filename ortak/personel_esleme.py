@@ -5,7 +5,7 @@ WORK_LABELS = {'fulltime': 'Full Time', 'akademi': 'Akademi', 'dis_kaynak': 'Dı
 LANG_LABELS = {'tr': 'Türkçe', 'en': 'İngilizce', 'ar': 'Arapça',
                'outbound': 'Dış Arama', 'training': 'Eğitim', 'other': 'Diğer'}
 SOURCE_TYPES = ('work_type_name', 'calisma_turu', 'Çalışma Türü', 'Çalışma Türü Adı', 'source_work_type')
-OUTSOURCE_MANAGER = 'Halil İbrahim Şahin'
+OUTSOURCE_MANAGER = 'Esen Erkmen'
 
 
 def text(value):

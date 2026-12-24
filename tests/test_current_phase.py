@@ -115,6 +115,7 @@ sections('nav_demo',{'Oluştur':first,'Taslak':lambda:st.write('Taslak ekranı')
         state=Round2LogicTests().state();state.update(plan_ctx_confirmed=True,plan_group_priority=list(state['shift_rules']['work_type']))
         for person in state['employees_cache']:person['language']='en'
         need=state['sp_staffing_result_df'].copy();need['Planlanan Agent']=1
+        state['shift_rules']['foreign_language']={'min_active':0}  # yalnız girilen ihtiyacı sına
         result=_build(state,'en',need)
         self.assertLessEqual(result['coverage']['Atanan'].max(),1)
 
@@ -150,6 +151,7 @@ _interval_result({"coverage":coverage},"en")
         for rule in cfg['groups'].values():rule['coaching_monthly_minutes']=0
         state.update(plan_ctx_confirmed=True,plan_group_priority=list(state['shift_rules']['work_type']),status_rules=cfg,staffing_parameters={'shrinkage':.45},slot_shrinkage=[{'start_slot':1,'end_slot':48,'rate':.45}],group_hour_targets=[])
         need=state['sp_staffing_result_df'].assign(**{'Net Agent':.1,'Shrinkage (%)':90,'AHT (sn)':195,'Hedef SL (%)':80})
+        state['shift_rules']['foreign_language']={'min_active':0}  # yalnız girilen ihtiyacı sına
         result=_build(state,'en',need)
         self.assertEqual(result['coverage']['Eksik'].sum(),0);self.assertEqual(result['coverage']['Fazla'].sum(),0)
         self.assertNotIn('Shrinkage (%)',result['coverage']);self.assertNotIn('Net Agent',result['coverage']);self.assertNotIn('AHT (sn)',result['coverage'])
